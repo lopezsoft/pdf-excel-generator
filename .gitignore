@@ -6,13 +6,11 @@
 .DS_Store
 Thumbs.db
 composer.lock
-phpunit.xml
 .phpunit.result.cache
 .php-cs-fixer.cache
 /test-output/
-test-manual.php
-test-improvements.php
-test-directory-creation.php
-test-directory-logic.php
-generate-test-files.php
 package-lock.json
+
+# US-29: Test files manuales en root (legacy)
+test-*.php
+generate-test-files.php

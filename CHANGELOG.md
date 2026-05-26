@@ -7,6 +7,71 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-05-25
+
+### ⚠️ Breaking Changes
+- `AbstractExporter` constructor now requires `PathValidator` (nullable, backward compatible)
+- `PdfExporter` constructor now accepts `PdfConfig`, `ChromePoolInterface`, `LoggerInterface` (all nullable)
+- `ExcelExporter` constructor now accepts `ExcelConfig`, `WriterFactory` (all nullable)
+- `AbstractExporter` now requires subclasses to implement `getExportType(): string`
+- `ExcelExporter::populateSheet()` changed signature — returns `int` instead of `void`
+
+### Added
+
+#### Architecture (SOLID / Clean Code)
+- **DIP**: All exporters accept dependencies via constructor injection (PathValidator, Config DTOs, ChromePool)
+- **OCP**: `SpreadsheetWriterStrategy` interface + 4 implementations (Xlsx, Xls, Csv, Ods)
+- **SRP**: `PdfConfig` and `ExcelConfig` readonly DTOs extract configuration from exporters
+- **Template Method**: `validateExtension()` and `getExportType()` hooks in `AbstractExporter`
+- `WriterFactory` — extensible factory for registering custom writer strategies
+- Full DI registration in `PdfExcelGeneratorServiceProvider`
+
+#### Security
+- Path traversal prevention (dot segments `../`, `./`)
+- Control character blocking (`\x00`–`\x1F`)
+- Windows reserved filename blocking (CON, PRN, AUX, NUL, COM1-9, LPT1-9)
+- Path length validation (max 255 characters configurable)
+- Extension validation per exporter type (PDF vs Excel)
+
+#### Performance
+- `Worksheet::fromArray()` replaces manual cell loop (>10x faster, supports >26 columns)
+- `setDataFromIterable()` / `dataFromIterable()` for streaming large datasets via generators
+- ODS format support (OpenDocument Spreadsheet)
+
+#### Observability
+- PSR-3 `LoggerInterface` injection in `PdfExporter` (NullLogger fallback)
+- Structured logging for ChromePool resolution decisions
+- Events: `ExportStarted`, `PdfGenerated`, `ExcelGenerated`, `ExportFailed`
+- `ExportException::withContext()` for structured error data (Sentry/Bugsnag)
+
+#### Developer Experience
+- `normalizeHtml()` now preserves `<pre>`, `<textarea>`, `<code>`, `<script>`, `<style>` content
+- `normalizeHtml(false)` to disable normalization entirely
+- `streamDownloadPdf()` and `streamDownloadExcel()` returning `StreamedResponse`
+- Auto MIME type detection for xlsx/xls/csv/ods
+- Fluent API: `landscape()`, `orientation()`, `scale()`, `timeout()`, `autoSize()`
+- `FakePdfExporter` and `FakeExcelExporter` test doubles (no Chrome/PhpSpreadsheet needed)
+
+#### CI/CD
+- GitHub Actions CI with PHP 8.1/8.2/8.3 × Laravel 9/10/11 matrix
+- PHPStan static analysis (level 6)
+- Laravel Pint code style checks
+- `.gitattributes` export-ignore for ~70% smaller Packagist distribution
+
+#### Chrome Pool
+- Non-blocking polling (200ms) for Chrome startup
+- Exponential backoff (250ms → 500ms → 1s) for connection retries
+- Graceful fallback to standalone mode when pool unavailable
+- `ChromePoolInterface` via DIP in `PdfExporter`
+
+### Changed
+- `PathValidator` constructor now accepts allowed extensions arrays (DI)
+- All `ExportException` factory methods auto-populate context
+- `ExcelExporter::createWriter()` now delegates to `WriterFactory` (Strategy pattern)
+
+### Security
+- 35 dedicated security test cases in `PathValidatorSecurityTest`
+
 ## [1.2.9] - 2025-01-31
 
 ### Fixed

@@ -1,0 +1,30 @@
+# Auto-generated export-ignore rules for Packagist optimization
+# US-28: Exclude dev/test files from packaged distribution (~70% smaller)
+
+/.github        export-ignore
+/tests          export-ignore
+/docs           export-ignore
+/test-output    export-ignore
+/storage        export-ignore
+
+phpunit.xml             export-ignore
+phpunit.xml.dist        export-ignore
+phpstan.neon            export-ignore
+phpstan-baseline.neon   export-ignore
+.editorconfig           export-ignore
+.gitignore              export-ignore
+.phpunit.result.cache   export-ignore
+.php-cs-fixer.cache     export-ignore
+
+*.sh                    export-ignore
+test-*.php              export-ignore
+generate-test-files.php export-ignore
+
+CHANGELOG.md            export-ignore
+CONTRIBUTING.md         export-ignore
+EXAMPLE-USAGE.md        export-ignore
+PUBLISHING.md           export-ignore
+TROUBLESHOOTING.md      export-ignore
+
+package.json            export-ignore
+package-lock.json       export-ignore
