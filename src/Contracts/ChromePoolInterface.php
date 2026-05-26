@@ -51,4 +51,21 @@ interface ChromePoolInterface
      * @return void
      */
     public function restart(): void;
+
+    /**
+     * Verifica si el pool está habilitado en la configuración.
+     *
+     * @return bool
+     */
+    public function isEnabled(): bool;
+
+    /**
+     * Obtiene el endpoint con backoff exponencial.
+     *
+     * Si la conexión falla, intenta reconectar con backoff.
+     * Retorna null si falla definitivamente (el caller debe degradar a standalone).
+     *
+     * @return string|null
+     */
+    public function getEndpointWithBackoff(): ?string;
 }

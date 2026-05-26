@@ -6,6 +6,8 @@ namespace Lopezsoft\PdfExcelGenerator\Services;
 
 use Lopezsoft\PdfExcelGenerator\Contracts\ChromePoolInterface;
 use Lopezsoft\PdfExcelGenerator\Exceptions\ChromeNotFoundException;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use Symfony\Component\Process\Process;
 
 /**
@@ -62,6 +64,11 @@ class ChromePool implements ChromePoolInterface
     private array $config = [];
 
     /**
+     * Logger PSR-3.
+     */
+    private LoggerInterface $logger;
+
+    /**
      * Constructor privado (Singleton).
      */
     private function __construct()
@@ -74,6 +81,20 @@ class ChromePool implements ChromePoolInterface
             'connection_retries' => 3,
             'auto_restart' => true,
         ]);
+
+        $this->logger = new NullLogger();
+    }
+
+    /**
+     * Establece el logger PSR-3.
+     *
+     * @param LoggerInterface $logger
+     * @return self
+     */
+    public function setLogger(LoggerInterface $logger): self
+    {
+        $this->logger = $logger;
+        return $this;
     }
 
     /**
@@ -167,9 +188,6 @@ class ChromePool implements ChromePoolInterface
         if ($canValidate && !$exists && !is_link($this->chromePath)) {
             throw ChromeNotFoundException::invalidPath($this->chromePath);
         }
-        
-        // Si no podemos validar (open_basedir), confiamos en el path configurado
-        // y dejamos que Chrome falle con error más descriptivo si no existe
 
         // Usar puerto configurado o encontrar uno disponible
         $debugPort = $this->config['debug_port'] ?? $this->findAvailablePort();
@@ -187,18 +205,129 @@ class ChromePool implements ChromePoolInterface
         $this->chromeProcess = new Process($command);
         $this->chromeProcess->start();
 
-        // Esperar según configuración
+        // US-11: Polling no-bloqueante en lugar de sleep fijo
         $startupTimeout = $this->config['startup_timeout'] ?? 5;
-        sleep(min($startupTimeout, 10)); // Máximo 10 segundos
-
-        // Obtener WebSocket endpoint con reintentos
-        $retries = $this->config['connection_retries'] ?? 3;
-        $this->wsEndpoint = $this->fetchWebSocketEndpoint($debugPort, $retries);
+        $this->wsEndpoint = $this->pollForEndpoint($debugPort, $startupTimeout);
 
         if ($this->wsEndpoint === null) {
             $this->stop();
-            throw new ChromeNotFoundException('Failed to start Chrome pool after ' . $retries . ' retries');
+            $this->logger->error('Chrome Pool: failed to start after polling', [
+                'timeout_seconds' => $startupTimeout,
+                'port' => $debugPort,
+            ]);
+            throw new ChromeNotFoundException('Failed to start Chrome pool after ' . $startupTimeout . 's');
         }
+
+        $this->logger->info('Chrome Pool started', [
+            'endpoint' => $this->wsEndpoint,
+            'port' => $debugPort,
+        ]);
+    }
+
+    /**
+     * US-11: Polling no-bloqueante para obtener el endpoint.
+     *
+     * Consulta cada 200ms el endpoint HTTP de Chrome hasta que esté listo
+     * o se agote el timeout. Típicamente arranca en < 1s.
+     *
+     * @param int $debugPort Puerto de debugging
+     * @param int $timeoutSeconds Timeout total en segundos
+     * @return string|null WebSocket endpoint o null si falla
+     */
+    private function pollForEndpoint(int $debugPort, int $timeoutSeconds): ?string
+    {
+        $pollingIntervalUs = 200_000; // 200ms en microsegundos
+        $maxAttempts = (int) ceil(($timeoutSeconds * 1_000_000) / $pollingIntervalUs);
+
+        for ($attempt = 0; $attempt < $maxAttempts; $attempt++) {
+            $endpoint = $this->tryFetchEndpoint($debugPort);
+
+            if ($endpoint !== null) {
+                return $endpoint;
+            }
+
+            // Verificar que el proceso de Chrome no haya muerto
+            if ($this->chromeProcess !== null && !$this->chromeProcess->isRunning()) {
+                return null;
+            }
+
+            usleep($pollingIntervalUs);
+        }
+
+        return null;
+    }
+
+    /**
+     * Intenta obtener el WebSocket endpoint de Chrome una sola vez.
+     *
+     * @param int $debugPort
+     * @return string|null
+     */
+    private function tryFetchEndpoint(int $debugPort): ?string
+    {
+        $url = "http://127.0.0.1:{$debugPort}/json/version";
+
+        $context = stream_context_create([
+            'http' => [
+                'timeout' => 1,
+                'ignore_errors' => true,
+            ],
+        ]);
+
+        $response = @file_get_contents($url, false, $context);
+
+        if ($response === false) {
+            return null;
+        }
+
+        $data = json_decode($response, true);
+
+        return $data['webSocketDebuggerUrl'] ?? null;
+    }
+
+    /**
+     * US-12: Obtiene el endpoint con backoff exponencial.
+     *
+     * Si el pool está activo pero la conexión falla, intenta reconectar
+     * 3 veces con backoff exponencial (250ms, 500ms, 1s).
+     * Si falla todos los reintentos, retorna null (el caller debe degradar a standalone).
+     *
+     * @return string|null El endpoint WebSocket o null si falla definitivamente
+     */
+    public function getEndpointWithBackoff(): ?string
+    {
+        // Si funciona directamente, retornar
+        if ($this->isActive() && $this->wsEndpoint !== null) {
+            return $this->wsEndpoint;
+        }
+
+        // Intentar reconectar con backoff exponencial
+        $backoffMs = [250, 500, 1000];
+
+        foreach ($backoffMs as $delayMs) {
+            $this->logger->warning('Chrome Pool: connection lost, retrying...', [
+                'delay_ms' => $delayMs,
+            ]);
+
+            usleep($delayMs * 1000);
+
+            try {
+                $this->restart();
+
+                if ($this->isActive() && $this->wsEndpoint !== null) {
+                    $this->logger->info('Chrome Pool: reconnected successfully');
+                    return $this->wsEndpoint;
+                }
+            } catch (\Throwable $e) {
+                $this->logger->warning('Chrome Pool: reconnect attempt failed', [
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        $this->logger->error('Chrome Pool: all reconnect attempts failed, falling back to standalone');
+
+        return null;
     }
 
     /**
@@ -313,41 +442,6 @@ class ChromePool implements ChromePoolInterface
         }
 
         return 9222; // Fallback
-    }
-
-    /**
-     * Obtiene el WebSocket endpoint de Chrome.
-     *
-     * @param int $debugPort
-     * @param int $maxRetries Número máximo de reintentos
-     * @return string|null
-     */
-    private function fetchWebSocketEndpoint(int $debugPort, int $maxRetries = 5): ?string
-    {
-        $url = "http://127.0.0.1:{$debugPort}/json/version";
-
-        // Intentar obtener endpoint (con reintentos configurables)
-        for ($i = 0; $i < $maxRetries; $i++) {
-            $context = stream_context_create([
-                'http' => [
-                    'timeout' => 2,
-                    'ignore_errors' => true,
-                ],
-            ]);
-
-            $response = @file_get_contents($url, false, $context);
-
-            if ($response !== false) {
-                $data = json_decode($response, true);
-                if (isset($data['webSocketDebuggerUrl'])) {
-                    return $data['webSocketDebuggerUrl'];
-                }
-            }
-
-            sleep(1); // Esperar antes de reintentar
-        }
-
-        return null;
     }
 
     /**

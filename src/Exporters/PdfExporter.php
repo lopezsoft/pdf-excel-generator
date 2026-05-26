@@ -6,6 +6,9 @@ namespace Lopezsoft\PdfExcelGenerator\Exporters;
 
 use Spatie\Browsershot\Browsershot;
 use Lopezsoft\PdfExcelGenerator\Config\PdfConfig;
+use Lopezsoft\PdfExcelGenerator\Contracts\ChromePoolInterface;
+use Lopezsoft\PdfExcelGenerator\Events\ExportFailed;
+use Lopezsoft\PdfExcelGenerator\Events\PdfGenerated;
 use Lopezsoft\PdfExcelGenerator\Exceptions\ChromeNotFoundException;
 use Lopezsoft\PdfExcelGenerator\Exceptions\ExportException;
 use Lopezsoft\PdfExcelGenerator\Exceptions\InvalidPdfException;
@@ -35,18 +38,31 @@ class PdfExporter extends AbstractExporter
     private PdfConfig $pdfConfig;
 
     /**
+     * Pool de Chrome para reutilización de instancias (DIP).
+     */
+    private ?ChromePoolInterface $chromePool;
+
+    /**
+     * Indica si se usó el pool en la última generación.
+     */
+    private bool $usedPool = false;
+
+    /**
      * Constructor.
      *
      * @param PathValidator|null $pathValidator Validador de rutas (DIP)
      * @param PdfConfig|null $pdfConfig Configuración de PDF (VO)
+     * @param ChromePoolInterface|null $chromePool Pool de Chrome (DIP)
      */
     public function __construct(
         ?\Lopezsoft\PdfExcelGenerator\Validators\PathValidator $pathValidator = null,
         ?PdfConfig $pdfConfig = null,
+        ?ChromePoolInterface $chromePool = null,
     )
     {
         parent::__construct($pathValidator);
         $this->pdfConfig = $pdfConfig ?? new PdfConfig();
+        $this->chromePool = $chromePool;
         $this->margins = $this->pdfConfig->margins;
         $this->printBackground = $this->pdfConfig->printBackground;
         $this->orientation = $this->pdfConfig->orientation;
@@ -194,6 +210,9 @@ class PdfExporter extends AbstractExporter
      */
     protected function generate(): string
     {
+        $startTime = hrtime(true);
+        $this->usedPool = false;
+
         try {
             // Normalizar HTML antes de renderizar (reduce tamaño y espacios excesivos)
             $normalizedHtml = $this->normalizeHtml($this->html);
@@ -218,35 +237,31 @@ class PdfExporter extends AbstractExporter
                     '--disable-setuid-sandbox',
                 ]);
 
-            // Configurar Chrome path: usar el especificado manualmente, o el de configuración, o detección automática
-            $chromePath = $this->chromePath ?? config('pdf-excel-generator.chrome_path');
-            
-            if ($chromePath !== null) {
-                // Solo validar si podemos acceder al path sin restricciones
-                // En entornos con open_basedir, confiamos en el path configurado
-                // y dejamos que Browsershot/Puppeteer valide durante la ejecución
-                $canValidate = false;
+            // US-10: Intentar usar Chrome Pool si está disponible
+            $poolEndpoint = $this->resolvePoolEndpoint();
+
+            if ($poolEndpoint !== null) {
+                // Modo pool: conectar a Chrome existente via WebSocket
+                $browsershot->setRemoteInstance('127.0.0.1', parse_url($poolEndpoint, PHP_URL_PORT) ?? 9222);
+                $this->usedPool = true;
+            } else {
+                // Modo standalone: configurar Chrome path normalmente
+                $chromePath = $this->chromePath ?? config('pdf-excel-generator.chrome_path');
                 
-                // Intentar verificar el archivo, pero solo si no hay restricciones
-                set_error_handler(function() {}, E_WARNING);
-                $exists = file_exists($chromePath);
-                restore_error_handler();
-                
-                // Si file_exists funciona, validamos normalmente
-                if ($exists || is_link($chromePath)) {
-                    $canValidate = true;
-                } else {
-                    // Verificar si falló por open_basedir o porque realmente no existe
-                    // Si el path está configurado explícitamente, asumimos que es válido
-                    // (especialmente útil para symlinks en /tmp con restricciones)
-                    $canValidate = false;
+                if ($chromePath !== null) {
+                    // Solo validar si podemos acceder al path sin restricciones
+                    set_error_handler(function() {}, E_WARNING);
+                    $exists = file_exists($chromePath);
+                    restore_error_handler();
+                    
+                    $canValidate = $exists || is_link($chromePath);
+                    
+                    if ($canValidate && !$exists && !is_link($chromePath)) {
+                        throw ChromeNotFoundException::invalidPath($chromePath);
+                    }
+                    
+                    $browsershot->setChromePath($chromePath);
                 }
-                
-                if ($canValidate && !$exists && !is_link($chromePath)) {
-                    throw ChromeNotFoundException::invalidPath($chromePath);
-                }
-                
-                $browsershot->setChromePath($chromePath);
             }
 
             // Aplicar orientación
@@ -272,6 +287,9 @@ class PdfExporter extends AbstractExporter
                 if ($content === false) {
                     throw ExportException::streamFailed('Failed to read temporary PDF file');
                 }
+
+                // US-13: Emitir evento de éxito con métricas
+                $this->emitGeneratedEvent($startTime, strlen($content));
                 
                 return $content;
             } finally {
@@ -280,11 +298,11 @@ class PdfExporter extends AbstractExporter
                 }
             }
         } catch (ChromeNotFoundException $e) {
+            $this->emitFailedEvent($e->getMessage());
             throw $e;
         } catch (\Throwable $e) {
             // Si Chrome no está instalado, Browsershot lanzará una excepción
             if (str_contains($e->getMessage(), 'chrome') || str_contains($e->getMessage(), 'chromium')) {
-                // Mostrar más detalles del error para debugging
                 $chromePath = $this->chromePath ?? config('pdf-excel-generator.chrome_path');
                 $errorDetails = PHP_EOL . 'Original error: ' . $e->getMessage();
                 
@@ -292,15 +310,77 @@ class PdfExporter extends AbstractExporter
                     $errorDetails .= PHP_EOL . 'Chrome path exists but execution failed.';
                     $errorDetails .= PHP_EOL . 'Try running: sudo -u www-data ' . $chromePath . ' --version';
                 }
-                
-                throw new ChromeNotFoundException(
+
+                $exception = new ChromeNotFoundException(
                     ChromeNotFoundException::notInstalled()->getMessage() . $errorDetails,
                     500,
                     $e
                 );
+                $this->emitFailedEvent($exception->getMessage());
+                throw $exception;
             }
 
+            $this->emitFailedEvent($e->getMessage());
             throw ExportException::streamFailed($e->getMessage());
+        }
+    }
+
+    /**
+     * Resuelve el endpoint del Chrome Pool si está disponible.
+     *
+     * US-10: Intenta obtener el endpoint del pool con backoff.
+     * Si falla, retorna null para degradar a modo standalone.
+     *
+     * @return string|null El endpoint WebSocket o null
+     */
+    private function resolvePoolEndpoint(): ?string
+    {
+        if ($this->chromePool === null) {
+            return null;
+        }
+
+        if (!$this->chromePool->isEnabled()) {
+            return null;
+        }
+
+        return $this->chromePool->getEndpointWithBackoff();
+    }
+
+    /**
+     * US-13: Emite evento PdfGenerated con métricas de rendimiento.
+     *
+     * @param int|float $startTime Tiempo de inicio (hrtime)
+     * @param int $sizeBytes Tamaño del PDF en bytes
+     */
+    private function emitGeneratedEvent(int|float $startTime, int $sizeBytes): void
+    {
+        try {
+            $durationMs = (int) ((hrtime(true) - $startTime) / 1_000_000);
+            event(new PdfGenerated(
+                durationMs: $durationMs,
+                usedPool: $this->usedPool,
+                sizeBytes: $sizeBytes,
+            ));
+        } catch (\Throwable) {
+            // No fallar por eventos — observabilidad no debe romper funcionalidad
+        }
+    }
+
+    /**
+     * US-13: Emite evento ExportFailed con contexto del error.
+     *
+     * @param string $reason Razón del fallo
+     */
+    private function emitFailedEvent(string $reason): void
+    {
+        try {
+            event(new ExportFailed(
+                exportType: 'pdf',
+                reason: $reason,
+                usedPool: $this->usedPool,
+            ));
+        } catch (\Throwable) {
+            // No fallar por eventos
         }
     }
 

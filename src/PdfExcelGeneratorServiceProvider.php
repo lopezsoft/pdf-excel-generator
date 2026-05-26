@@ -48,6 +48,21 @@ class PdfExcelGeneratorServiceProvider extends ServiceProvider
             return ExcelConfig::fromArray(config('pdf-excel-generator.excel', []));
         });
 
+        // Registrar ChromePool como implementación de ChromePoolInterface (US-10)
+        $this->app->singleton(
+            \Lopezsoft\PdfExcelGenerator\Contracts\ChromePoolInterface::class,
+            function ($app) {
+                $pool = \Lopezsoft\PdfExcelGenerator\Services\ChromePool::getInstance();
+
+                // Inyectar logger PSR-3 si está disponible
+                if ($app->bound(\Psr\Log\LoggerInterface::class)) {
+                    $pool->setLogger($app->make(\Psr\Log\LoggerInterface::class));
+                }
+
+                return $pool;
+            }
+        );
+
         // Registrar el generador en el contenedor
         $this->app->singleton('pdf-excel-generator', function ($app) {
             return new PdfExcelGenerator(config('pdf-excel-generator', []));
