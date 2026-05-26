@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Lopezsoft\PdfExcelGenerator\Exporters;
 
 use Spatie\Browsershot\Browsershot;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use Lopezsoft\PdfExcelGenerator\Config\PdfConfig;
 use Lopezsoft\PdfExcelGenerator\Contracts\ChromePoolInterface;
 use Lopezsoft\PdfExcelGenerator\Events\ExportFailed;
@@ -48,21 +50,34 @@ class PdfExporter extends AbstractExporter
     private bool $usedPool = false;
 
     /**
+     * US-23: Logger PSR-3 para trazabilidad.
+     */
+    private LoggerInterface $logger;
+
+    /**
+     * US-22: Flag para habilitar/deshabilitar normalización HTML.
+     */
+    private bool $normalizeHtmlEnabled = true;
+
+    /**
      * Constructor.
      *
      * @param PathValidator|null $pathValidator Validador de rutas (DIP)
      * @param PdfConfig|null $pdfConfig Configuración de PDF (VO)
      * @param ChromePoolInterface|null $chromePool Pool de Chrome (DIP)
+     * @param LoggerInterface|null $logger Logger PSR-3 (DIP)
      */
     public function __construct(
         ?\Lopezsoft\PdfExcelGenerator\Validators\PathValidator $pathValidator = null,
         ?PdfConfig $pdfConfig = null,
         ?ChromePoolInterface $chromePool = null,
+        ?LoggerInterface $logger = null,
     )
     {
         parent::__construct($pathValidator);
         $this->pdfConfig = $pdfConfig ?? new PdfConfig();
         $this->chromePool = $chromePool;
+        $this->logger = $logger ?? new NullLogger();
         $this->margins = $this->pdfConfig->margins;
         $this->printBackground = $this->pdfConfig->printBackground;
         $this->orientation = $this->pdfConfig->orientation;
@@ -336,14 +351,24 @@ class PdfExporter extends AbstractExporter
     private function resolvePoolEndpoint(): ?string
     {
         if ($this->chromePool === null) {
+            $this->logger->debug('PDF generation: no ChromePool configured, using standalone mode');
             return null;
         }
 
         if (!$this->chromePool->isEnabled()) {
+            $this->logger->debug('PDF generation: ChromePool disabled in config');
             return null;
         }
 
-        return $this->chromePool->getEndpointWithBackoff();
+        $endpoint = $this->chromePool->getEndpointWithBackoff();
+
+        if ($endpoint !== null) {
+            $this->logger->info('PDF generation: using ChromePool', ['endpoint' => $endpoint]);
+        } else {
+            $this->logger->warning('PDF generation: ChromePool unavailable, falling back to standalone');
+        }
+
+        return $endpoint;
     }
 
     /**
@@ -403,25 +428,60 @@ class PdfExporter extends AbstractExporter
     }
 
     /**
-     * Normaliza HTML eliminando espacios innecesarios.
+     * US-22: Habilita o deshabilita la normalización de HTML.
      *
-     * Puppeteer renderiza HTML más literalmente que mPDF, causando espacios excesivos
-     * por la indentación de Blade. Esta normalización reduce tamaño y mejora renderizado.
+     * @param bool $enabled
+     * @return self
+     */
+    public function setNormalizeHtml(bool $enabled): self
+    {
+        $this->normalizeHtmlEnabled = $enabled;
+        return $this;
+    }
+
+    /**
+     * US-22: Normaliza HTML eliminando espacios innecesarios.
+     *
+     * Preserva el contenido de tags sensibles a whitespace:
+     * <pre>, <textarea>, <code>, <script>, <style>.
      *
      * @param string $html HTML original
      * @return string HTML normalizado
      */
     private function normalizeHtml(string $html): string
     {
-        // Remover espacios entre tags (Blade genera indentación excesiva)
+        if (!$this->normalizeHtmlEnabled) {
+            return $html;
+        }
+
+        // Proteger contenido de tags sensibles a whitespace
+        $preserveTags = ['pre', 'textarea', 'code', 'script', 'style'];
+        $placeholders = [];
+        $index = 0;
+
+        foreach ($preserveTags as $tag) {
+            $html = preg_replace_callback(
+                "/<{$tag}(\b[^>]*)>(.*?)<\/{$tag}>/si",
+                function ($matches) use (&$placeholders, &$index, $tag) {
+                    $placeholder = "__PRESERVE_{$index}__";
+                    $placeholders[$placeholder] = "<{$tag}{$matches[1]}>{$matches[2]}</{$tag}>";
+                    $index++;
+                    return $placeholder;
+                },
+                $html
+            );
+        }
+
+        // Normalizar espacios en el HTML restante
         $html = preg_replace('/>\s+</', '><', $html);
-        
-        // Normalizar espacios múltiples a uno solo
         $html = preg_replace('/\s+/u', ' ', $html);
-        
-        // Remover espacio antes de tags de apertura/cierre
         $html = preg_replace('/ <(?=\w|\/)/u', '<', $html);
-        
+
+        // Restaurar contenido protegido
+        foreach ($placeholders as $placeholder => $original) {
+            $html = str_replace($placeholder, $original, $html);
+        }
+
         return $html;
     }
 

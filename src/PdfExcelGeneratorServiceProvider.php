@@ -71,6 +71,7 @@ class PdfExcelGeneratorServiceProvider extends ServiceProvider
                     pathValidator: $app->make(PathValidator::class),
                     pdfConfig: $app->make(PdfConfig::class),
                     chromePool: $app->make(\Lopezsoft\PdfExcelGenerator\Contracts\ChromePoolInterface::class),
+                    logger: $app->make(\Psr\Log\LoggerInterface::class),
                 );
             }
         );

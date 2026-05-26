@@ -387,4 +387,97 @@ class PdfExcelGenerator
         $this->excelExporter->setWriterOptions($options);
         return $this;
     }
+
+    /**
+     * US-22: Habilita o deshabilita la normalización del HTML antes de renderizar.
+     *
+     * Útil para preservar espacios en contenido con `<pre>`, `<code>`, etc.
+     *
+     * @param bool $enabled true para normalizar, false para desactivar
+     * @return self
+     */
+    public function normalizeHtml(bool $enabled = true): self
+    {
+        $this->pdfExporter->setNormalizeHtml($enabled);
+        return $this;
+    }
+
+    /**
+     * US-25: Genera un PDF y retorna un StreamedResponse para descarga directa.
+     *
+     * Para archivos grandes, evita cargar todo en memoria.
+     *
+     * @param string $downloadName Nombre del archivo para el usuario
+     * @param array<string, string> $headers Headers HTTP adicionales
+     * @return \Symfony\Component\HttpFoundation\StreamedResponse
+     * @throws GeneratorException
+     */
+    public function streamDownloadPdf(
+        string $downloadName = 'output.pdf',
+        array $headers = [],
+    ): \Symfony\Component\HttpFoundation\StreamedResponse {
+        if ($this->contentType === null || $this->contentType === 'data') {
+            throw GeneratorException::invalidContent('Cannot generate PDF from data. Use html() or blade() methods.');
+        }
+
+        $this->pdfExporter
+            ->setFormat($this->format)
+            ->setMargins($this->margins)
+            ->setChromePath($this->chromePath);
+
+        $defaultHeaders = [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => "attachment; filename=\"{$downloadName}\"",
+        ];
+
+        return new \Symfony\Component\HttpFoundation\StreamedResponse(
+            function () {
+                echo $this->pdfExporter->stream();
+            },
+            200,
+            array_merge($defaultHeaders, $headers),
+        );
+    }
+
+    /**
+     * US-25: Genera un Excel y retorna un StreamedResponse para descarga directa.
+     *
+     * Para archivos grandes, evita cargar todo en memoria.
+     *
+     * @param string $downloadName Nombre del archivo para el usuario
+     * @param array<string, string> $headers Headers HTTP adicionales
+     * @return \Symfony\Component\HttpFoundation\StreamedResponse
+     * @throws GeneratorException
+     */
+    public function streamDownloadExcel(
+        string $downloadName = 'output.xlsx',
+        array $headers = [],
+    ): \Symfony\Component\HttpFoundation\StreamedResponse {
+        if ($this->contentType !== 'data') {
+            throw GeneratorException::invalidContent('Cannot generate Excel from HTML. Use data() method.');
+        }
+
+        $extension = strtolower(pathinfo($downloadName, PATHINFO_EXTENSION));
+        $mimeTypes = [
+            'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'xls'  => 'application/vnd.ms-excel',
+            'csv'  => 'text/csv',
+            'ods'  => 'application/vnd.oasis.opendocument.spreadsheet',
+        ];
+
+        $defaultHeaders = [
+            'Content-Type' => $mimeTypes[$extension] ?? 'application/octet-stream',
+            'Content-Disposition' => "attachment; filename=\"{$downloadName}\"",
+        ];
+
+        $this->excelExporter->setWriterType($extension);
+
+        return new \Symfony\Component\HttpFoundation\StreamedResponse(
+            function () {
+                echo $this->excelExporter->stream();
+            },
+            200,
+            array_merge($defaultHeaders, $headers),
+        );
+    }
 }
