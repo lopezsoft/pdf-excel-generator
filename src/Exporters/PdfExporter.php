@@ -316,10 +316,30 @@ class PdfExporter extends AbstractExporter
             $this->emitFailedEvent($e->getMessage());
             throw $e;
         } catch (\Throwable $e) {
-            // Si Chrome no está instalado, Browsershot lanzará una excepción
-            if (str_contains($e->getMessage(), 'chrome') || str_contains($e->getMessage(), 'chromium')) {
+            $message = $e->getMessage();
+
+            // Detectar timeout — NO es un problema de Chrome no encontrado
+            if (str_contains($message, 'exceeded the timeout') || str_contains($message, 'timed out')) {
+                $this->logger->error('PDF generation: timeout exceeded', [
+                    'timeout_seconds' => $this->timeout,
+                    'error' => $message,
+                ]);
+                $this->emitFailedEvent($message);
+                throw ExportException::saveFailed(
+                    'PDF generation',
+                    "Process timed out after {$this->timeout} seconds. "
+                    . 'Try increasing timeout with ->timeout(120) or check if Chrome is responding. '
+                    . 'Original: ' . $message
+                )->withContext([
+                    'timeout_seconds' => $this->timeout,
+                    'chrome_path' => $this->chromePath ?? config('pdf-excel-generator.chrome_path'),
+                ]);
+            }
+
+            // Chrome no instalado o no ejecutable
+            if (str_contains($message, 'chrome') || str_contains($message, 'chromium')) {
                 $chromePath = $this->chromePath ?? config('pdf-excel-generator.chrome_path');
-                $errorDetails = PHP_EOL . 'Original error: ' . $e->getMessage();
+                $errorDetails = PHP_EOL . 'Original error: ' . $message;
                 
                 if ($chromePath && file_exists($chromePath)) {
                     $errorDetails .= PHP_EOL . 'Chrome path exists but execution failed.';
@@ -335,8 +355,8 @@ class PdfExporter extends AbstractExporter
                 throw $exception;
             }
 
-            $this->emitFailedEvent($e->getMessage());
-            throw ExportException::streamFailed($e->getMessage());
+            $this->emitFailedEvent($message);
+            throw ExportException::streamFailed($message);
         }
     }
 
