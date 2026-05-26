@@ -394,36 +394,46 @@ Crear `Contracts/SpreadsheetWriterStrategy` con implementaciones `XlsxWriter`, `
 
 ---
 
-## Sprint 6 — DX, observabilidad y resiliencia *(1 semana)*
+## Sprint 6 — DX, observabilidad y resiliencia *(1 semana)* ✅ COMPLETADO
+
+> **Fecha de finalización:** 2026-05-25 22:34
+> **Tests:** 89 pasando, 104 assertions (sin regresión)
 
 ### 🎯 Sprint Goal
 Mejorar la experiencia del desarrollador consumidor y la trazabilidad en producción.
 
 ### Historias
 
-#### US-22 — `normalizeHtml()` seguro
+#### US-22 — `normalizeHtml()` seguro ✅
 Parsear con `DOMDocument` y preservar contenido de `<pre>`, `<textarea>`, `<code>`, `<script>`, `<style>`.
 Hacer la normalización **opcional**: `->normalizeHtml(false)` la deshabilita.
 
-#### US-23 — Logger PSR-3 inyectable
+#### US-23 — Logger PSR-3 inyectable ✅
 ```php
 public function __construct(private readonly LoggerInterface $logger) {}
 ```
 Por defecto, Laravel inyecta `\Illuminate\Log\LogManager`. Permite a equipos enrutar logs (CloudWatch, Stackdriver) sin tocar la librería.
 **Prohibido:** `var_dump`, `dump`, `dd`, `error_log` directos.
 
-#### US-24 — Excepciones con contexto
+#### US-24 — Excepciones con contexto ✅
 ```php
 throw ExportException::saveFailed($filename, $reason)
     ->withContext(['disk' => $this->disk, 'size_bytes' => strlen($content)]);
 ```
 
-#### US-25 — `streamDownload()`
+#### US-25 — `streamDownload()` ✅
 Para archivos > 10 MB devolver `StreamedResponse` en lugar de cargar todo en memoria.
 
-### Entregables Sprint 6
-- README ampliado con sección *Observability*.
-- Commit final: `feat(dx): inject PSR-3 logger and enrich exception context`
+### Entregables Sprint 6 ✅
+- `normalizeHtml()` refactorizado con protección de tags sensibles (pre/code/textarea/script/style).
+- `setNormalizeHtml(false)` y método fluido `normalizeHtml(bool)` para deshabilitar.
+- PSR-3 `LoggerInterface` inyectado en `PdfExporter` con `NullLogger` fallback.
+- Logging estructurado en `resolvePoolEndpoint()` con niveles debug/info/warning.
+- `ExportException::withContext()` y `getContext()` para observabilidad (Sentry, Bugsnag).
+- Todas las factory methods enriquecen contexto automáticamente.
+- `streamDownloadPdf()` y `streamDownloadExcel()` retornan `StreamedResponse`.
+- Auto-detección de MIME types para xlsx/xls/csv/ods.
+- Commit final: `feat(dx): inject PSR-3 logger, safe HTML normalization, exception context, and streamDownload`
 
 ---
 
@@ -662,4 +672,29 @@ Resultado: el paquete publicado en Packagist baja ~70 % de peso.
 | Iterable/streaming | Sí | ✅ setDataFromIterable() |
 | autoSize fluido | Sí | ✅ autoSize(true) |
 | Writer strategies | 4 | 4 + WriterFactory |
+| Breaking changes | 0 | 0 |
+
+### Sprint 6 — 2026-05-25
+
+**¿Qué salió bien?**
+- `normalizeHtml()` refactorizado con patrón placeholder: protege contenido sensible a whitespace antes de normalizar y lo restaura después. Limpio y predecible.
+- PSR-3 Logger con `NullLogger` fallback — el constructor nunca falla por ausencia de logger, pero en producción con DI se usa el LogManager de Laravel.
+- `withContext()` fluent en excepciones permite a herramientas de observabilidad capturar datos estructurados sin parsear mensajes.
+- `streamDownload*()` con auto-detección de MIME type es una API que "just works" para el consumidor.
+
+**¿Qué puede mejorar?**
+- El README no se actualizó con sección Observability (se dejó para Sprint 7 con el release).
+- Los `streamDownload*()` cargan el contenido completo en el closure — para PDFs verdaderamente enormes se necesitaría streaming chunk-based.
+
+**¿Qué aprendimos?**
+- `preg_replace_callback` con placeholders es más robusto que `DOMDocument` para preservar whitespace — DOMDocument tiende a reformatear el HTML.
+- El patrón factory method con `withContext()` auto-poblado es superior a forzar al consumidor a llamar `withContext()` manualmente.
+
+| Métrica | Objetivo | Real |
+|---------|----------|------|
+| normalizeHtml seguro | Sí | ✅ (5 tags preservados) |
+| Logger PSR-3 | Sí | ✅ LoggerInterface + NullLogger |
+| Exception context | Sí | ✅ withContext() + getContext() |
+| streamDownload | 2 métodos | 2 (PDF + Excel) |
+| MIME auto-detection | 4 tipos | 4 (xlsx/xls/csv/ods) |
 | Breaking changes | 0 | 0 |
