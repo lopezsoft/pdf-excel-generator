@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-05-26
+
+### Fixed
+- **CRITICAL:** Timeout errors were misclassified as `ChromeNotFoundException` because the error message contained "chrome" in the executable path
+- Now correctly throws `ExportException` with actionable message: "Process timed out after X seconds. Try increasing timeout with ->timeout(120)"
+- Added structured logging (`logger->error()`) for timeout events with context
+
 ## [2.0.0] - 2026-05-25
 
 ### ⚠️ Breaking Changes
