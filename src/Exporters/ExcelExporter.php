@@ -8,6 +8,7 @@ use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Writer\Xls;
 use PhpOffice\PhpSpreadsheet\Writer\Csv;
+use Lopezsoft\PdfExcelGenerator\Config\ExcelConfig;
 use Lopezsoft\PdfExcelGenerator\Exceptions\ExportException;
 
 /**
@@ -17,6 +18,24 @@ use Lopezsoft\PdfExcelGenerator\Exceptions\ExportException;
  */
 class ExcelExporter extends AbstractExporter
 {
+    /**
+     * Constructor.
+     *
+     * @param \Lopezsoft\PdfExcelGenerator\Validators\PathValidator|null $pathValidator Validador de rutas (DIP)
+     * @param ExcelConfig|null $excelConfig Configuración de Excel (VO)
+     */
+    public function __construct(
+        ?\Lopezsoft\PdfExcelGenerator\Validators\PathValidator $pathValidator = null,
+        ?ExcelConfig $excelConfig = null,
+    )
+    {
+        parent::__construct($pathValidator);
+        $config = $excelConfig ?? new ExcelConfig();
+        $this->writerType = $config->writerType;
+        $this->sheetTitle = $config->sheetTitle;
+        $this->autoSize = $config->autoSize;
+    }
+
     /**
      * Tipo de writer a usar (xlsx, xls, csv).
      */
@@ -33,6 +52,11 @@ class ExcelExporter extends AbstractExporter
      * @var array<string, mixed>
      */
     private array $writerOptions = [];
+
+    /**
+     * Autosize de columnas.
+     */
+    private bool $autoSize = true;
 
     /**
      * Establece el tipo de writer.
@@ -71,6 +95,18 @@ class ExcelExporter extends AbstractExporter
     }
 
     /**
+     * Habilita o deshabilita el auto-size de columnas.
+     *
+     * @param bool $autoSize
+     * @return self
+     */
+    public function setAutoSize(bool $autoSize): self
+    {
+        $this->autoSize = $autoSize;
+        return $this;
+    }
+
+    /**
      * {@inheritDoc}
      */
     public function validate(): bool
@@ -98,6 +134,14 @@ class ExcelExporter extends AbstractExporter
 
             // Insertar datos
             $this->populateSheet($sheet);
+
+            // Aplicar auto-size de columnas si está habilitado
+            if ($this->autoSize && !empty($this->data)) {
+                $lastColumn = $sheet->getHighestColumn();
+                foreach (range('A', $lastColumn) as $col) {
+                    $sheet->getColumnDimension($col)->setAutoSize(true);
+                }
+            }
 
             // Crear writer según el tipo
             $writer = $this->createWriter($spreadsheet);
@@ -174,10 +218,11 @@ class ExcelExporter extends AbstractExporter
 
     /**
      * {@inheritDoc}
+     *
+     * Valida que el archivo tenga extensión Excel permitida.
      */
-    protected function validateBeforeSave(): void
+    protected function validateExtension(string $filename): void
     {
-        parent::validateBeforeSave();
-        // La validación de extensión se hará en el método save con el filename real
+        $this->pathValidator->validateExcelExtension($filename);
     }
 }

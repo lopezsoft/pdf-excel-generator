@@ -40,4 +40,60 @@ class InvalidPathException extends GeneratorException
             400
         );
     }
+
+    /**
+     * Crea una excepción para caracteres de control detectados en la ruta.
+     *
+     * @param string $path
+     * @return static
+     */
+    public static function controlCharacters(string $path): static
+    {
+        return new static(
+            "Control characters detected in file path: {$path}. Control characters are not allowed for security reasons.",
+            400
+        );
+    }
+
+    /**
+     * Crea una excepción para ruta que excede la longitud máxima permitida.
+     *
+     * @param string $path
+     * @param int $maxLength
+     * @return static
+     */
+    public static function pathTooLong(string $path, int $maxLength): static
+    {
+        return new static(
+            "File path exceeds maximum allowed length of {$maxLength} characters: {$path}",
+            400
+        );
+    }
+
+    /**
+     * Crea una excepción para nombre de dispositivo reservado de Windows detectado.
+     *
+     * @param string $path
+     * @return static
+     */
+    public static function reservedName(string $path): static
+    {
+        return new static(
+            "Windows reserved device name detected in path: {$path}. Reserved names are not allowed for security reasons.",
+            400
+        );
+    }
+
+    /**
+     * Crea una excepción para nombre de archivo vacío tras la sanitización.
+     *
+     * @return static
+     */
+    public static function emptyFilename(): static
+    {
+        return new static(
+            'Filename is empty after sanitization. A valid filename is required.',
+            400
+        );
+    }
 }

@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Storage;
 use Lopezsoft\PdfExcelGenerator\Contracts\ExporterInterface;
 use Lopezsoft\PdfExcelGenerator\Contracts\ExportResultInterface;
 use Lopezsoft\PdfExcelGenerator\Exceptions\ExportException;
+use Lopezsoft\PdfExcelGenerator\Exceptions\InvalidPathException;
 use Lopezsoft\PdfExcelGenerator\Exceptions\InvalidPdfException;
 use Lopezsoft\PdfExcelGenerator\Results\ExportResult;
 use Lopezsoft\PdfExcelGenerator\Validators\PathValidator;
@@ -49,10 +50,12 @@ abstract class AbstractExporter implements ExporterInterface
 
     /**
      * Constructor.
+     *
+     * @param PathValidator|null $pathValidator Validador de rutas (inyectable para DIP)
      */
-    public function __construct()
+    public function __construct(?PathValidator $pathValidator = null)
     {
-        $this->pathValidator = new PathValidator();
+        $this->pathValidator = $pathValidator ?? new PathValidator();
     }
 
     /**
@@ -109,6 +112,9 @@ abstract class AbstractExporter implements ExporterInterface
         // Validar seguridad de la ruta
         $this->pathValidator->validateSecurePath($sanitizedFilename);
 
+        // Validar extensión según el tipo de exportador (OCP + LSP)
+        $this->validateExtension($sanitizedFilename);
+
         // Crear directorios si no existen
         $this->ensureDirectoryExists($sanitizedFilename);
 
@@ -147,6 +153,17 @@ abstract class AbstractExporter implements ExporterInterface
      * @throws ExportException
      */
     abstract protected function generate(): string;
+
+    /**
+     * Valida que la extensión del archivo sea correcta para este exportador.
+     *
+     * Hook polimórfico: cada exportador implementa su propia política (OCP + LSP).
+     *
+     * @param string $filename Nombre del archivo (ya sanitizado)
+     * @return void
+     * @throws InvalidPathException Si la extensión no es válida
+     */
+    abstract protected function validateExtension(string $filename): void;
 
     /**
      * Valida antes de guardar.

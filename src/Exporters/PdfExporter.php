@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lopezsoft\PdfExcelGenerator\Exporters;
 
 use Spatie\Browsershot\Browsershot;
+use Lopezsoft\PdfExcelGenerator\Config\PdfConfig;
 use Lopezsoft\PdfExcelGenerator\Exceptions\ChromeNotFoundException;
 use Lopezsoft\PdfExcelGenerator\Exceptions\ExportException;
 use Lopezsoft\PdfExcelGenerator\Exceptions\InvalidPdfException;
@@ -29,6 +30,31 @@ class PdfExporter extends AbstractExporter
     private array $options = [];
 
     /**
+     * Configuración de PDF (Value Object).
+     */
+    private PdfConfig $pdfConfig;
+
+    /**
+     * Constructor.
+     *
+     * @param PathValidator|null $pathValidator Validador de rutas (DIP)
+     * @param PdfConfig|null $pdfConfig Configuración de PDF (VO)
+     */
+    public function __construct(
+        ?\Lopezsoft\PdfExcelGenerator\Validators\PathValidator $pathValidator = null,
+        ?PdfConfig $pdfConfig = null,
+    )
+    {
+        parent::__construct($pathValidator);
+        $this->pdfConfig = $pdfConfig ?? new PdfConfig();
+        $this->margins = $this->pdfConfig->margins;
+        $this->printBackground = $this->pdfConfig->printBackground;
+        $this->orientation = $this->pdfConfig->orientation;
+        $this->scale = $this->pdfConfig->scale;
+        $this->timeout = $this->pdfConfig->timeout;
+    }
+
+    /**
      * Márgenes del PDF.
      *
      * @var array{top: int, right: int, bottom: int, left: int}
@@ -44,6 +70,21 @@ class PdfExporter extends AbstractExporter
      * Imprimir backgrounds (colores de fondo e imágenes de fondo).
      */
     private bool $printBackground = true;
+
+    /**
+     * Orientación de la página: 'portrait' o 'landscape'.
+     */
+    private string $orientation = 'portrait';
+
+    /**
+     * Escala de la página (0.1 a 2.0).
+     */
+    private float $scale = 1.0;
+
+    /**
+     * Timeout en segundos para la generación del PDF.
+     */
+    private int $timeout = 60;
 
     /**
      * Establece el path de Chrome.
@@ -97,6 +138,42 @@ class PdfExporter extends AbstractExporter
     }
 
     /**
+     * Establece la orientación de la página.
+     *
+     * @param string $orientation 'portrait' o 'landscape'
+     * @return self
+     */
+    public function setOrientation(string $orientation): self
+    {
+        $this->orientation = strtolower($orientation);
+        return $this;
+    }
+
+    /**
+     * Establece la escala de la página.
+     *
+     * @param float $scale Valor entre 0.1 y 2.0
+     * @return self
+     */
+    public function setScale(float $scale): self
+    {
+        $this->scale = max(0.1, min(2.0, $scale));
+        return $this;
+    }
+
+    /**
+     * Establece el timeout para la generación del PDF.
+     *
+     * @param int $timeout Timeout en segundos (mínimo 1)
+     * @return self
+     */
+    public function setTimeout(int $timeout): self
+    {
+        $this->timeout = max(1, $timeout);
+        return $this;
+    }
+
+    /**
      * {@inheritDoc}
      */
     public function validate(): bool
@@ -130,6 +207,8 @@ class PdfExporter extends AbstractExporter
                     $this->margins['left']
                 )
                 ->showBackground($this->printBackground)
+                ->scale($this->scale)
+                ->timeout($this->timeout)
                 ->noSandbox() // Requerido para servidores Linux
                 ->setOption('args', [
                     '--disable-dev-shm-usage',  // Previene errores de memoria compartida
@@ -168,6 +247,11 @@ class PdfExporter extends AbstractExporter
                 }
                 
                 $browsershot->setChromePath($chromePath);
+            }
+
+            // Aplicar orientación
+            if (strtolower($this->orientation) === 'landscape') {
+                $browsershot->landscape();
             }
 
             // Aplicar opciones adicionales
@@ -222,23 +306,12 @@ class PdfExporter extends AbstractExporter
 
     /**
      * {@inheritDoc}
-     */
-    protected function validateBeforeSave(): void
-    {
-        parent::validateBeforeSave();
-        $this->pathValidator->validatePdfExtension($this->getFilenameFromContext());
-    }
-
-    /**
-     * Obtiene el filename del contexto actual (helper temporal).
      *
-     * @return string
+     * Valida que el archivo tenga extensión PDF permitida.
      */
-    private function getFilenameFromContext(): string
+    protected function validateExtension(string $filename): void
     {
-        // Este método será llamado desde save() que ya tiene el filename
-        // Por ahora retornamos un default para validación
-        return 'output.pdf';
+        $this->pathValidator->validatePdfExtension($filename);
     }
 
     /**
