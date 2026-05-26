@@ -3,7 +3,7 @@
     "description": "Generate PDFs and Excel files from HTML/Blade templates or data arrays for Laravel",
     "type": "library",
     "license": "MIT",
-    "version": "2.0.1",
+    "version": "2.0.2",
     "keywords": [
         "pdf",
         "excel",

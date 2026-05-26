@@ -231,6 +231,9 @@ class PdfExporter extends AbstractExporter
         try {
             // Normalizar HTML antes de renderizar (reduce tamaño y espacios excesivos)
             $normalizedHtml = $this->normalizeHtml($this->html);
+
+            // Inyectar título del documento para que PDF viewers muestren el nombre real
+            $normalizedHtml = $this->injectDocumentTitle($normalizedHtml);
             
             $browsershot = Browsershot::html($normalizedHtml)
                 ->format($this->format)
@@ -427,6 +430,64 @@ class PdfExporter extends AbstractExporter
         } catch (\Throwable) {
             // No fallar por eventos
         }
+    }
+
+    /**
+     * Establece el título del documento PDF.
+     *
+     * Se inyecta como <title> en el HTML, lo cual determina el nombre
+     * que muestran los visores de PDF en la pestaña/título de ventana.
+     * Si no se establece, se usa automáticamente el filename del save().
+     *
+     * @param string $title Título del documento
+     * @return self
+     */
+    public function setDocumentTitle(string $title): self
+    {
+        $this->documentTitle = $title;
+        return $this;
+    }
+
+    /**
+     * Inyecta el título del documento en el HTML.
+     *
+     * Asegura que el PDF generado tenga un <title> apropiado,
+     * de modo que los visores de PDF muestren el nombre real del documento
+     * en lugar de "index.html" (que es el nombre del archivo temporal de Browsershot).
+     *
+     * @param string $html HTML normalizado
+     * @return string HTML con <title> inyectado
+     */
+    private function injectDocumentTitle(string $html): string
+    {
+        if ($this->documentTitle === null || $this->documentTitle === '') {
+            return $html;
+        }
+
+        $safeTitle = htmlspecialchars($this->documentTitle, ENT_QUOTES, 'UTF-8');
+
+        // Caso 1: Ya existe un <title> → reemplazarlo
+        if (preg_match('/<title\b[^>]*>.*?<\/title>/si', $html)) {
+            return preg_replace(
+                '/<title\b[^>]*>.*?<\/title>/si',
+                "<title>{$safeTitle}</title>",
+                $html,
+                1
+            );
+        }
+
+        // Caso 2: Existe <head> → inyectar <title> al inicio del <head>
+        if (preg_match('/<head\b[^>]*>/si', $html)) {
+            return preg_replace(
+                '/(<head\b[^>]*>)/si',
+                "$1<title>{$safeTitle}</title>",
+                $html,
+                1
+            );
+        }
+
+        // Caso 3: No hay <head> → envolver con estructura mínima
+        return "<head><title>{$safeTitle}</title></head>" . $html;
     }
 
     /**

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-05-26
+
+### Added
+- PDF document title injection: PDF viewers now show the real document name in the tab instead of "index.html"
+- Title is auto-populated from filename on `save()` (e.g., `savePdf('invoice-123.pdf')` → title "invoice-123")
+- `setDocumentTitle()` method on `PdfExporter` for manual control
+- `documentTitle()` fluent method on `PdfExcelGenerator` facade
+- Handles 3 HTML cases: replaces existing `<title>`, injects into `<head>`, or prepends minimal `<head>`
+
 ## [2.0.1] - 2026-05-26
 
 ### Fixed

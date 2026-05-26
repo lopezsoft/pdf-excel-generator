@@ -45,6 +45,13 @@ abstract class AbstractExporter implements ExporterInterface
     protected string $disk = 'local';
 
     /**
+     * Título del documento (se inyecta como <title> en PDFs).
+     *
+     * Se establece automáticamente desde el filename en save().
+     */
+    protected ?string $documentTitle = null;
+
+    /**
      * Validador de rutas.
      */
     protected PathValidator $pathValidator;
@@ -121,6 +128,12 @@ abstract class AbstractExporter implements ExporterInterface
 
         // US-17: Emitir evento de inicio de exportación
         $this->emitExportStarted($sanitizedFilename);
+
+        // Establecer título del documento desde el filename (sin extensión)
+        if ($this->documentTitle === null) {
+            $basename = pathinfo($sanitizedFilename, PATHINFO_FILENAME);
+            $this->documentTitle = $basename;
+        }
 
         // Generar el contenido
         $content = $this->generate();

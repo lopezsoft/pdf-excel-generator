@@ -403,6 +403,25 @@ class PdfExcelGenerator
     }
 
     /**
+     * Establece el título del documento PDF.
+     *
+     * Determina el nombre que muestran los visores de PDF en la pestaña.
+     * Si no se establece, se usa automáticamente el nombre del archivo.
+     *
+     * ```php
+     * $generator->html($html)->documentTitle('Factura #123')->savePdf('factura.pdf');
+     * ```
+     *
+     * @param string $title Título del documento
+     * @return self
+     */
+    public function documentTitle(string $title): self
+    {
+        $this->pdfExporter->setDocumentTitle($title);
+        return $this;
+    }
+
+    /**
      * US-25: Genera un PDF y retorna un StreamedResponse para descarga directa.
      *
      * Para archivos grandes, evita cargar todo en memoria.
