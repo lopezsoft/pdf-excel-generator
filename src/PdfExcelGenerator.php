@@ -195,6 +195,54 @@ class PdfExcelGenerator
     }
 
     /**
+     * Establece la orientación landscape para el PDF.
+     *
+     * @param bool $landscape true para landscape, false para portrait
+     * @return self
+     */
+    public function landscape(bool $landscape = true): self
+    {
+        $this->pdfExporter->setOrientation($landscape ? 'landscape' : 'portrait');
+        return $this;
+    }
+
+    /**
+     * Establece la orientación del PDF.
+     *
+     * @param string $orientation 'portrait' o 'landscape'
+     * @return self
+     */
+    public function orientation(string $orientation): self
+    {
+        $this->pdfExporter->setOrientation($orientation);
+        return $this;
+    }
+
+    /**
+     * Establece la escala de la página del PDF.
+     *
+     * @param float $scale Escala entre 0.1 y 2.0
+     * @return self
+     */
+    public function scale(float $scale): self
+    {
+        $this->pdfExporter->setScale($scale);
+        return $this;
+    }
+
+    /**
+     * Establece el timeout para la generación del PDF.
+     *
+     * @param int $timeout Timeout en segundos
+     * @return self
+     */
+    public function timeout(int $timeout): self
+    {
+        $this->pdfExporter->setTimeout($timeout);
+        return $this;
+    }
+
+    /**
      * Guarda como PDF y retorna el resultado.
      *
      * @param string $filename Nombre del archivo (con extensión .pdf)

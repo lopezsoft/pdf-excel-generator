@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Lopezsoft\PdfExcelGenerator;
 
 use Illuminate\Support\ServiceProvider;
+use Lopezsoft\PdfExcelGenerator\Config\ExcelConfig;
+use Lopezsoft\PdfExcelGenerator\Config\PdfConfig;
+use Lopezsoft\PdfExcelGenerator\Validators\PathValidator;
 
 /**
  * Service Provider para el paquete pdf-excel-generator.
@@ -25,6 +28,25 @@ class PdfExcelGeneratorServiceProvider extends ServiceProvider
             __DIR__ . '/../config/pdf-excel-generator.php',
             'pdf-excel-generator'
         );
+
+        // Registrar PathValidator con extensiones desde config (US-08)
+        $this->app->singleton(PathValidator::class, function ($app) {
+            $security = config('pdf-excel-generator.security', []);
+
+            return new PathValidator(
+                allowedPdfExtensions: $security['allowed_pdf_extensions'] ?? ['pdf'],
+                allowedExcelExtensions: $security['allowed_excel_extensions'] ?? ['xlsx', 'xls', 'csv'],
+            );
+        });
+
+        // Registrar Config DTOs (US-06, US-07)
+        $this->app->singleton(PdfConfig::class, function ($app) {
+            return PdfConfig::fromArray(config('pdf-excel-generator.pdf', []));
+        });
+
+        $this->app->singleton(ExcelConfig::class, function ($app) {
+            return ExcelConfig::fromArray(config('pdf-excel-generator.excel', []));
+        });
 
         // Registrar el generador en el contenedor
         $this->app->singleton('pdf-excel-generator', function ($app) {
