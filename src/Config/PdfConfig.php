@@ -24,7 +24,7 @@ final class PdfConfig
         public readonly string $orientation = 'portrait',
         public readonly float $scale = 1.0,
         public readonly bool $printBackground = true,
-        public readonly int $timeout = 60,
+        public readonly int $timeout = 120,
     ) {}
 
     /**
@@ -40,7 +40,7 @@ final class PdfConfig
             orientation: $config['orientation'] ?? 'portrait',
             scale: (float) ($config['scale'] ?? 1.0),
             printBackground: (bool) ($config['print_background'] ?? true),
-            timeout: (int) ($config['timeout'] ?? 60),
+            timeout: (int) ($config['timeout'] ?? 120),
         );
     }
 

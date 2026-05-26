@@ -126,8 +126,9 @@ return [
 
         /*
          | Timeout en segundos para la generación del PDF
+         | Para facturas con imágenes (logos, QR), 120s es más seguro
          */
-        'timeout' => 60,
+        'timeout' => env('PDF_TIMEOUT', 120),
     ],
 
     /*
