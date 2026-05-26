@@ -1,0 +1,509 @@
+# 🗺️ Roadmap de Mejoras por Sprints — `lopezsoft/pdf-excel-generator`
+
+> **Versión base analizada:** `1.2.9`
+> **Fecha de creación:** 2026-05-25 14:30
+> **Rama de trabajo:** `feature/sprints-improvements-roadmap`
+> **Autor del análisis:** Asistente FullStack / Cloud
+> **Metodología:** SCRUM (sprints de 1 semana) + SOLID + Clean Code + TDD donde aplique
+
+---
+
+## 📑 Índice
+
+1. [Contexto y objetivos](#1-contexto-y-objetivos)
+2. [Principios transversales (Definition of Done)](#2-principios-transversales-definition-of-done)
+3. [Backlog priorizado (resumen)](#3-backlog-priorizado-resumen)
+4. [Sprint 1 — Seguridad y correcciones críticas](#sprint-1--seguridad-y-correcciones-críticas-1-semana)
+5. [Sprint 2 — Coherencia entre config y comportamiento](#sprint-2--coherencia-entre-config-y-comportamiento-1-semana)
+6. [Sprint 3 — Integración real de Chrome Pool](#sprint-3--integración-real-de-chrome-pool-1-semana)
+7. [Sprint 4 — Inversión de Dependencias y testabilidad](#sprint-4--inversión-de-dependencias-y-testabilidad-1-semana)
+8. [Sprint 5 — Excel robusto y rendimiento](#sprint-5--excel-robusto-y-rendimiento-1-semana)
+9. [Sprint 6 — DX, observabilidad y resiliencia](#sprint-6--dx-observabilidad-y-resiliencia-1-semana)
+10. [Sprint 7 — Calidad, CI/CD y release 2.0.0](#sprint-7--calidad-cicd-y-release-200-1-semana)
+11. [Matriz de impacto vs. esfuerzo](#11-matriz-de-impacto-vs-esfuerzo)
+12. [Riesgos y mitigaciones](#12-riesgos-y-mitigaciones)
+13. [Versionado y compatibilidad (SemVer)](#13-versionado-y-compatibilidad-semver)
+
+---
+
+## 1. Contexto y objetivos
+
+El paquete actual cumple su propósito (PDF + Excel desde Laravel), pero presenta:
+
+- **Features publicitadas no operativas** (Chrome Pool nunca se invoca en el flujo real).
+- **Configuración global ignorada** por los exportadores.
+- **Acoplamiento fuerte** vía `new` en lugar de DI del contenedor de Laravel.
+- **Validaciones de extensión defectuosas** (filename hardcodeado).
+- **Cobertura de tests parcial** (carpeta `Feature/` vacía).
+- **Sin CI/CD ni análisis estático** automatizado.
+
+### Objetivos del roadmap
+
+| # | Objetivo | KPI |
+|---|----------|-----|
+| O1 | Eliminar bugs funcionales y de seguridad reportados en análisis | 0 críticos abiertos |
+| O2 | Alinear comportamiento real con la documentación pública | 100 % de opciones de config aplicadas |
+| O3 | Aumentar cobertura de tests a ≥ 80 % (Unit + Feature) | `coverage ≥ 80 %` |
+| O4 | Establecer pipeline CI (PHP 8.1/8.2/8.3 × Laravel 9/10/11) | Build verde en cada PR |
+| O5 | Refactorizar respetando SOLID sin romper API pública | SemVer respetado |
+| O6 | Publicar versión `2.0.0` estable y documentada | Tag firmado en GitHub |
+
+---
+
+## 2. Principios transversales (Definition of Done)
+
+Toda historia se considera **DONE** cuando:
+
+### 🟢 Código
+- [x] Cumple **SRP**: cada clase tiene una sola razón para cambiar.
+- [x] **OCP**: nuevas extensiones (writers, exporters) sin modificar clases existentes.
+- [x] **LSP**: las subclases de `AbstractExporter` son intercambiables.
+- [x] **ISP**: interfaces pequeñas y específicas (`ExporterInterface`, `ChromePoolInterface`).
+- [x] **DIP**: dependencias inyectadas vía contenedor, no `new` directo.
+- [x] **Clean Code**: nombres expresivos, funciones < 20 líneas, sin "comentarios-muleta".
+- [x] `declare(strict_types=1);` en todos los archivos.
+- [x] Tipado estricto en firmas y propiedades (PHP 8.1 readonly cuando aplique).
+
+### 🧪 Tests
+- [x] Tests unitarios para toda lógica de negocio nueva.
+- [x] Tests de integración (`Feature/`) usando `Storage::fake()` y mocks de Browsershot.
+- [x] Cobertura local de la PR ≥ 80 %.
+
+### 📦 Releases
+- [x] CHANGELOG actualizado siguiendo *Keep a Changelog*.
+- [x] PR con descripción, screenshots/output cuando aplique.
+- [x] Commits en **Conventional Commits** (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`, `perf:`, `ci:`).
+- [x] Sin breaking changes salvo en el Sprint 7 (versión 2.0.0).
+
+### 🔒 Seguridad
+- [x] No se introducen secretos en el código.
+- [x] No se loguean datos sensibles (PII, tokens, paths absolutos del cliente).
+- [x] Validación de inputs sigue *fail-fast*.
+
+---
+
+## 3. Backlog priorizado (resumen)
+
+| ID | Historia | Sprint | Prioridad | Esfuerzo |
+|----|----------|--------|-----------|----------|
+| US-01 | Validación real de extensión por filename (PDF/Excel) | 1 | 🔴 Alta | S |
+| US-02 | Eliminar `getFilenameFromContext()` (anti-patrón) | 1 | 🔴 Alta | S |
+| US-03 | Pasar filename al pipeline de validación | 1 | 🔴 Alta | S |
+| US-04 | Hardening de `PathValidator` (UTF-8, Unicode, longitud) | 1 | 🟠 Media | M |
+| US-05 | Tests unitarios de seguridad (path traversal) | 1 | 🟠 Media | M |
+| US-06 | Consumir `config('pdf-excel-generator.pdf.*')` completa | 2 | 🔴 Alta | M |
+| US-07 | Consumir `config('pdf-excel-generator.excel.*')` completa | 2 | 🔴 Alta | M |
+| US-08 | Honrar `config.security.allowed_*_extensions` | 2 | 🟠 Media | S |
+| US-09 | API fluida: `orientation()`, `scale()`, `timeout()`, `landscape()` | 2 | 🟠 Media | M |
+| US-10 | Integrar `ChromePool` en `PdfExporter` con WebSocket | 3 | 🔴 Alta | L |
+| US-11 | Polling no-bloqueante en `ChromePool::start()` | 3 | 🟠 Media | M |
+| US-12 | Auto-reconnect con backoff exponencial | 3 | 🟠 Media | M |
+| US-13 | Métrica de rendimiento (eventos Laravel) | 3 | 🟢 Baja | S |
+| US-14 | DI real: registrar todos los servicios en el container | 4 | 🔴 Alta | M |
+| US-15 | Test doubles: `FakePdfExporter`, `FakeExcelExporter` | 4 | 🟠 Media | M |
+| US-16 | Refactor `PdfExcelGenerator` → Builder + Director | 4 | 🟠 Media | L |
+| US-17 | Eventos: `PdfGenerated`, `ExcelGenerated`, `ExportFailed` | 4 | 🟢 Baja | S |
+| US-18 | Reemplazar `populateSheet` por `Worksheet::fromArray()` | 5 | 🟠 Media | S |
+| US-19 | Soporte de filas streaming (memoria constante) | 5 | 🟠 Media | L |
+| US-20 | Auto-size de columnas configurable | 5 | 🟢 Baja | S |
+| US-21 | Strategy formal para writers (xlsx/xls/csv/ods) | 5 | 🟢 Baja | M |
+| US-22 | `normalizeHtml()` respetando `<pre>`, `<textarea>`, `<code>` | 6 | 🟠 Media | M |
+| US-23 | Logger inyectable (PSR-3) — nunca `dump`/`var_dump` | 6 | 🟠 Media | S |
+| US-24 | Manejo de excepciones con contexto enriquecido | 6 | 🟠 Media | S |
+| US-25 | `ExportResult::streamDownload()` para archivos grandes | 6 | 🟠 Media | M |
+| US-26 | GitHub Actions: matrix PHP × Laravel | 7 | 🔴 Alta | M |
+| US-27 | PHPStan nivel 8 + Rector + PHPCS PSR-12 | 7 | 🔴 Alta | M |
+| US-28 | `.gitattributes` con `export-ignore` (release limpio) | 7 | 🔴 Alta | S |
+| US-29 | Mover scripts manuales a `tests/manual/` | 7 | 🟠 Media | S |
+| US-30 | Documentación final + release `2.0.0` | 7 | 🔴 Alta | M |
+
+> **Leyenda esfuerzo:** S = ≤ 4 h · M = 1 día · L = 2-3 días
+
+---
+
+## Sprint 1 — Seguridad y correcciones críticas *(1 semana)*
+
+### 🎯 Sprint Goal
+Eliminar vulnerabilidades y comportamientos engañosos en la capa de validación de archivos **sin romper la API pública**.
+
+### Historias
+
+#### US-01 — Validación real de extensión por filename
+
+**Como** desarrollador que usa la librería
+**Quiero** que `savePdf('reporte.xlsx')` falle con `InvalidPathException`
+**Para** evitar que el archivo se guarde con extensión incorrecta.
+
+**Criterios de aceptación:**
+- `PdfExporter` rechaza filenames que no terminen en `.pdf`.
+- `ExcelExporter` rechaza filenames que no terminen en `.xlsx`, `.xls` o `.csv`.
+- Las extensiones permitidas se leen de `config('pdf-excel-generator.security')`.
+
+**Diseño (Clean Code):**
+```php
+// src/Exporters/AbstractExporter.php
+public function save(string $filename): ExportResultInterface
+{
+    $sanitized = $this->pathValidator->sanitizeFilename($filename);
+    $this->pathValidator->validateSecurePath($sanitized);
+    $this->validateExtension($sanitized);   // ⬅️ NUEVO: hook polimórfico
+    // ...
+}
+
+abstract protected function validateExtension(string $filename): void;
+```
+
+Cada exporter implementa **solo** su política (OCP + LSP).
+
+#### US-02 / US-03 — Eliminar `getFilenameFromContext()`
+
+Hoy devuelve `'output.pdf'` literal: **mentira controlada** → riesgo de seguridad.
+**Acción:** borrar método y mover la validación al hook `validateExtension($filename)` del Sprint Goal.
+
+#### US-04 — Hardening `PathValidator`
+
+- Bloquear caracteres de control (`\x00`–`\x1F`).
+- Bloquear segmentos `.` y `..` también sin slash.
+- Validar longitud máxima del path (255 por defecto, configurable).
+- Validar que el filename final no sea vacío tras sanitizar.
+
+#### US-05 — Tests de seguridad
+
+Crear `tests/Unit/Security/PathValidatorSecurityTest.php` con **al menos 15 casos**:
+- `../etc/passwd`, `..\\windows\\system32`, `file%00.pdf`, `CON.pdf` (Windows reserved), etc.
+
+### Entregables Sprint 1
+- 4 archivos modificados, 1 archivo nuevo de tests.
+- Cobertura de `Validators/` ≥ 95 %.
+- Commit final: `fix(security): enforce extension validation per exporter and harden path validator`
+
+---
+
+## Sprint 2 — Coherencia entre config y comportamiento *(1 semana)*
+
+### 🎯 Sprint Goal
+Que **todas** las claves de `config/pdf-excel-generator.php` se reflejen efectivamente en la generación.
+
+### Historias
+
+#### US-06 — Aplicar configuración PDF
+`PdfExporter` debe leer al construirse:
+- `pdf.margins` → default de `setMargins()`.
+- `pdf.orientation` → si `landscape` → `Browsershot::landscape()`.
+- `pdf.scale` → `Browsershot::scale(float)`.
+- `pdf.print_background` → default de `printBackground()`.
+- `pdf.timeout` → `Browsershot::timeout(int)`.
+
+**Patrón:** *Config DTO* tipado para evitar arrays mágicos:
+```php
+final class PdfConfig
+{
+    public function __construct(
+        public readonly Margins $margins,
+        public readonly string $orientation,
+        public readonly float $scale,
+        public readonly bool $printBackground,
+        public readonly int $timeout,
+    ) {}
+
+    public static function fromArray(array $config): self { /* ... */ }
+}
+```
+
+#### US-07 — Aplicar configuración Excel
+- `excel.sheet_title` → default de `setSheetTitle()`.
+- `excel.writer_type` → default de `setWriterType()`.
+- `excel.auto_size` → aplicar `Column::getColumnDimension()->setAutoSize(true)`.
+
+#### US-08 — `security.allowed_*_extensions`
+`PathValidator` consume las extensiones desde config en su constructor (Strategy + Inyección):
+```php
+public function __construct(array $allowedPdfExtensions, array $allowedExcelExtensions) { /* ... */ }
+```
+Registrar binding en el `ServiceProvider`.
+
+#### US-09 — API fluida ampliada
+Métodos nuevos en `PdfExcelGenerator`:
+- `landscape(bool = true): self`
+- `orientation(string): self`
+- `scale(float): self`
+- `timeout(int): self`
+
+### Entregables Sprint 2
+- `PdfConfig`, `ExcelConfig` (Value Objects).
+- Tests parametrizados con `@dataProvider` para cada opción.
+- Commit final: `feat(config): apply all config options and add new fluent methods`
+
+---
+
+## Sprint 3 — Integración real de Chrome Pool *(1 semana)*
+
+### 🎯 Sprint Goal
+La feature **Chrome Pool** anunciada en el README debe **acelerar** la generación cuando `chrome_pool.enabled = true`.
+
+### Historias
+
+#### US-10 — `PdfExporter` consume `ChromePool`
+
+```php
+// src/Exporters/PdfExporter.php (extracto)
+public function __construct(
+    private readonly ChromePoolInterface $chromePool,  // ⬅️ DIP
+    PathValidator $pathValidator,
+) { parent::__construct($pathValidator); }
+
+protected function generate(): string
+{
+    $browsershot = Browsershot::html($this->normalizeHtml($this->html));
+
+    if ($this->chromePool->isEnabled() && $this->chromePool->isActive()) {
+        $browsershot->setRemoteInstance($this->chromePool->getEndpoint());
+    }
+    // ...
+}
+```
+
+> Browsershot 4 expone `setRemoteInstance(string $url)` o `setWebSocketUri()` para puppeteer modo remoto. Verificar versión y adaptar.
+
+#### US-11 — Polling no-bloqueante
+Sustituir `sleep($timeout)` por bucle que consulta cada 200 ms el endpoint hasta `startup_timeout` segundos.
+Resultado: arranque típicamente < 1 s en lugar de 5 s fijos.
+
+#### US-12 — Auto-reconnect con backoff exponencial
+- Si la conexión WebSocket falla durante un PDF: intentar reconectar 3 veces (250 ms, 500 ms, 1 s).
+- Si falla, **degradar gracefully** a modo standalone (lanzar Chrome efímero) y emitir log de warning.
+
+#### US-13 — Métrica de rendimiento
+Emitir evento Laravel `PdfGenerated(durationMs: int, usedPool: bool)` para que el consumidor pueda enviarlo a Datadog/CloudWatch.
+
+### Entregables Sprint 3
+- Tests con `MockChromePool` que simula endpoint OK/KO.
+- Benchmark script en `tests/manual/benchmark-pool.php` (no se publica).
+- Commit final: `feat(chrome-pool): integrate pool with PdfExporter and add fallback`
+
+---
+
+## Sprint 4 — Inversión de Dependencias y testabilidad *(1 semana)*
+
+### 🎯 Sprint Goal
+Erradicar `new` salvo en factorías y en el contenedor de Laravel.
+
+### Historias
+
+#### US-14 — DI real
+`PdfExcelGeneratorServiceProvider::register()`:
+```php
+$this->app->bind(ChromePoolInterface::class, ChromePool::class);
+$this->app->bind(PathValidator::class, fn ($app) =>
+    new PathValidator(
+        config('pdf-excel-generator.security.allowed_pdf_extensions'),
+        config('pdf-excel-generator.security.allowed_excel_extensions'),
+    )
+);
+$this->app->bind(TemplateValidator::class);
+$this->app->bind(PdfExporter::class);
+$this->app->bind(ExcelExporter::class);
+$this->app->singleton('pdf-excel-generator', PdfExcelGenerator::class);
+```
+
+#### US-15 — Test doubles oficiales
+Clases `FakePdfExporter` y `FakeExcelExporter` que implementan las interfaces y **no requieren Chrome**.
+Permiten que el consumidor de la librería escriba tests sin tocar disco ni navegador.
+
+#### US-16 — Refactor a Builder + Director
+`PdfExcelGenerator` hoy es un *God Object* (≈ 312 líneas, 18 métodos).
+Dividir en:
+- `Builders/PdfBuilder` (fluent puro)
+- `Builders/ExcelBuilder` (fluent puro)
+- `PdfExcelGenerator` (fachada que delega a builders)
+
+Beneficio: cada builder tiene una sola razón para cambiar (SRP) y el código duplicado de validación de `contentType` desaparece (cada builder solo acepta su propio contenido).
+
+#### US-17 — Eventos
+- `PdfGenerationStarted` / `PdfGenerated` / `PdfGenerationFailed`
+- Equivalentes Excel.
+
+### Entregables Sprint 4
+- Cobertura de tests sube por encima de 80 %.
+- Commit final: `refactor(arch): split god class into builders + register services via DI`
+
+---
+
+## Sprint 5 — Excel robusto y rendimiento *(1 semana)*
+
+### 🎯 Sprint Goal
+Soportar exports Excel de **decenas de miles de filas** sin agotar memoria.
+
+### Historias
+
+#### US-18 — `Worksheet::fromArray()`
+Reemplazar bucle manual (`$columnIndex++`) por la API oficial → más rápida y robusta con > 26 columnas.
+
+#### US-19 — Streaming de filas
+Aceptar `iterable` (generadores) además de arrays:
+```php
+$generator->data(function () { foreach ($users->cursor() as $u) yield [$u->id, $u->name]; })
+          ->saveExcel('users.xlsx');
+```
+Usar `PhpSpreadsheet` con `setUseDiskCaching(true)` cuando el dataset supere un umbral configurable.
+
+#### US-20 — Auto-size configurable
+```php
+$generator->data($rows)->autoSize(true)->saveExcel('out.xlsx');
+```
+
+#### US-21 — Strategy formal para writers
+Crear `Contracts/SpreadsheetWriterStrategy` con implementaciones `XlsxWriter`, `XlsWriter`, `CsvWriter`, `OdsWriter` (nuevo).
+`ExcelExporter` recibe el writer correcto por inyección/factory → cumple OCP (añadir formatos sin tocar `ExcelExporter`).
+
+### Entregables Sprint 5
+- Benchmark documentado: 50 000 filas en < 5 s y < 128 MB.
+- Commit final: `perf(excel): stream rows and refactor writers as strategies`
+
+---
+
+## Sprint 6 — DX, observabilidad y resiliencia *(1 semana)*
+
+### 🎯 Sprint Goal
+Mejorar la experiencia del desarrollador consumidor y la trazabilidad en producción.
+
+### Historias
+
+#### US-22 — `normalizeHtml()` seguro
+Parsear con `DOMDocument` y preservar contenido de `<pre>`, `<textarea>`, `<code>`, `<script>`, `<style>`.
+Hacer la normalización **opcional**: `->normalizeHtml(false)` la deshabilita.
+
+#### US-23 — Logger PSR-3 inyectable
+```php
+public function __construct(private readonly LoggerInterface $logger) {}
+```
+Por defecto, Laravel inyecta `\Illuminate\Log\LogManager`. Permite a equipos enrutar logs (CloudWatch, Stackdriver) sin tocar la librería.
+**Prohibido:** `var_dump`, `dump`, `dd`, `error_log` directos.
+
+#### US-24 — Excepciones con contexto
+```php
+throw ExportException::saveFailed($filename, $reason)
+    ->withContext(['disk' => $this->disk, 'size_bytes' => strlen($content)]);
+```
+
+#### US-25 — `streamDownload()`
+Para archivos > 10 MB devolver `StreamedResponse` en lugar de cargar todo en memoria.
+
+### Entregables Sprint 6
+- README ampliado con sección *Observability*.
+- Commit final: `feat(dx): inject PSR-3 logger and enrich exception context`
+
+---
+
+## Sprint 7 — Calidad, CI/CD y release 2.0.0 *(1 semana)*
+
+### 🎯 Sprint Goal
+Publicar la versión **2.0.0** con todas las mejoras anteriores, blindada por CI.
+
+### Historias
+
+#### US-26 — GitHub Actions
+`.github/workflows/ci.yml` con matrix:
+```yaml
+strategy:
+  matrix:
+    php: ['8.1', '8.2', '8.3']
+    laravel: ['9.*', '10.*', '11.*']
+```
+Jobs: `composer install` → `phpunit` → `phpstan` → `pint`.
+
+#### US-27 — Análisis estático
+- **PHPStan** nivel 8 con baseline inicial.
+- **Rector** para mantener PHP 8.1 idiomático.
+- **Laravel Pint** (PSR-12).
+
+#### US-28 — `.gitattributes`
+```gitattributes
+/tests        export-ignore
+/docs         export-ignore
+/test-output  export-ignore
+/.github      export-ignore
+phpunit.xml   export-ignore
+*.sh          export-ignore
+test-*.php    export-ignore
+```
+Resultado: el paquete publicado en Packagist baja ~70 % de peso.
+
+#### US-29 — Higiene del repo
+- Mover `test-*.php` → `tests/manual/`.
+- Añadir `test-output/` a `.gitignore` y eliminar del histórico (en commit explícito).
+
+#### US-30 — Release 2.0.0
+- Actualizar `CHANGELOG.md` con todas las features y **breaking changes**.
+- Tag firmado: `v2.0.0`.
+- Comunicar guía de migración 1.x → 2.x en `docs/UPGRADE-2.0.md`.
+
+### Entregables Sprint 7
+- Pipeline verde en GitHub Actions.
+- Badge de coverage y build en README.
+- Commit final: `chore(release): v2.0.0`
+
+---
+
+## 11. Matriz de impacto vs. esfuerzo
+
+```
+        Impacto
+          ▲
+     Alto │  US-10        US-01 US-02 US-03
+          │  US-14        US-06 US-07
+          │  US-26        US-16
+          │
+   Medio  │  US-19  US-22  US-04 US-09
+          │  US-12  US-25  US-18 US-08
+          │  US-27         US-23 US-28
+          │
+     Bajo │  US-21         US-13 US-17 US-20
+          │                US-29
+          └──────────────────────────────► Esfuerzo
+              Bajo    Medio       Alto
+```
+
+**Quick wins** (alto impacto, bajo esfuerzo) → Sprint 1 y comienzo de Sprint 2.
+
+---
+
+## 12. Riesgos y mitigaciones
+
+| Riesgo | Probabilidad | Impacto | Mitigación |
+|--------|--------------|---------|------------|
+| Breaking changes inadvertidos en consumidores 1.x | Media | Alto | Mantener fachada `PdfExcelGenerator` retrocompatible hasta Sprint 7. Guía `UPGRADE-2.0.md`. |
+| `Browsershot::setRemoteInstance` no compatible con v3 | Media | Medio | Detectar versión y degradar a standalone. |
+| Tests dependientes de Chrome real fallan en CI | Alta | Medio | Usar `FakePdfExporter` en Feature tests; CI sin Chrome. |
+| Memoria insuficiente en Excel streaming | Baja | Alto | `setUseDiskCaching(true)` + benchmark. |
+| Refactor a Builder + Director rompe ergonomía | Media | Medio | Cubrir 100 % de la API actual con tests antes de refactorizar. |
+
+---
+
+## 13. Versionado y compatibilidad (SemVer)
+
+| Versión | Contenido | Fecha estimada |
+|---------|-----------|----------------|
+| `1.3.0` | Sprint 1 + 2 (fixes y config; **sin** breaking) | +2 semanas |
+| `1.4.0` | Sprint 3 (Chrome Pool funcional) | +3 semanas |
+| `1.5.0` | Sprint 5 (Excel streaming) | +5 semanas |
+| `2.0.0-rc.1` | Sprint 4 + 6 (refactor arquitectónico) | +6 semanas |
+| **`2.0.0`** | Sprint 7 (CI/CD + release final) | **+7 semanas** |
+
+### Política de compatibilidad
+- `1.x` recibirá **solo parches de seguridad** durante 6 meses tras `2.0.0`.
+- API pública 2.0 documentada en `docs/API-2.0.md` (generada en Sprint 7).
+
+---
+
+## ✅ Próximos pasos inmediatos
+
+1. **Crear issues/tickets** en GitHub Projects con cada US listada.
+2. Asignar Sprint 1 al PO/dev → kickoff.
+3. Configurar `main` como rama protegida (requiere PR + CI verde).
+4. Comenzar por **US-01 → US-05** (Sprint 1).
+
+---
+
+> 📌 *Este documento es vivo: cada sprint cerrado debe actualizar el estado de sus US y añadir lessons learned en una sección "Retrospectivas" al final.*
+
