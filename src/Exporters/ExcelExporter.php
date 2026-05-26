@@ -5,13 +5,11 @@ declare(strict_types=1);
 namespace Lopezsoft\PdfExcelGenerator\Exporters;
 
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
-use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
-use PhpOffice\PhpSpreadsheet\Writer\Xls;
-use PhpOffice\PhpSpreadsheet\Writer\Csv;
 use Lopezsoft\PdfExcelGenerator\Config\ExcelConfig;
 use Lopezsoft\PdfExcelGenerator\Events\ExcelGenerated;
 use Lopezsoft\PdfExcelGenerator\Events\ExportFailed;
 use Lopezsoft\PdfExcelGenerator\Exceptions\ExportException;
+use Lopezsoft\PdfExcelGenerator\Writers\WriterFactory;
 
 /**
  * Exportador de Excel usando phpoffice/phpspreadsheet.
@@ -29,6 +27,7 @@ class ExcelExporter extends AbstractExporter
     public function __construct(
         ?\Lopezsoft\PdfExcelGenerator\Validators\PathValidator $pathValidator = null,
         ?ExcelConfig $excelConfig = null,
+        ?WriterFactory $writerFactory = null,
     )
     {
         parent::__construct($pathValidator);
@@ -36,6 +35,7 @@ class ExcelExporter extends AbstractExporter
         $this->writerType = $config->writerType;
         $this->sheetTitle = $config->sheetTitle;
         $this->autoSize = $config->autoSize;
+        $this->writerFactory = $writerFactory ?? new WriterFactory();
     }
 
     /**
@@ -59,6 +59,16 @@ class ExcelExporter extends AbstractExporter
      * Autosize de columnas.
      */
     private bool $autoSize = true;
+
+    /**
+     * Factory de writers (Strategy pattern).
+     */
+    private WriterFactory $writerFactory;
+
+    /**
+     * Datos iterables para streaming de filas grandes.
+     */
+    private ?iterable $iterableData = null;
 
     /**
      * Establece el tipo de writer.
@@ -109,11 +119,25 @@ class ExcelExporter extends AbstractExporter
     }
 
     /**
+     * US-19: Establece datos desde un iterable (generadores, cursores, etc.).
+     *
+     * Permite exportar datasets grandes sin cargarlos completos en memoria.
+     *
+     * @param iterable<int, array<int|string, mixed>> $data
+     * @return self
+     */
+    public function setDataFromIterable(iterable $data): self
+    {
+        $this->iterableData = $data;
+        return $this;
+    }
+
+    /**
      * {@inheritDoc}
      */
     public function validate(): bool
     {
-        return !empty($this->data) && is_array($this->data);
+        return (!empty($this->data) && is_array($this->data)) || $this->iterableData !== null;
     }
 
     /**
@@ -137,10 +161,10 @@ class ExcelExporter extends AbstractExporter
             $sheet->setTitle($this->sheetTitle);
 
             // Insertar datos
-            $this->populateSheet($sheet);
+            $rowCount = $this->populateSheet($sheet);
 
             // Aplicar auto-size de columnas si está habilitado
-            if ($this->autoSize && !empty($this->data)) {
+            if ($this->autoSize && $rowCount > 0) {
                 $lastColumn = $sheet->getHighestColumn();
                 foreach (range('A', $lastColumn) as $col) {
                     $sheet->getColumnDimension($col)->setAutoSize(true);
@@ -173,27 +197,53 @@ class ExcelExporter extends AbstractExporter
     }
 
     /**
-     * Llena la hoja con los datos.
+     * US-18: Llena la hoja con los datos usando fromArray() o iterables.
+     *
+     * fromArray() es significativamente más rápido que el bucle manual
+     * y soporta correctamente > 26 columnas (AA, AB, etc.).
      *
      * @param \PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $sheet
-     * @return void
+     * @return int Número de filas insertadas
      */
-    private function populateSheet($sheet): void
+    private function populateSheet($sheet): int
     {
-        $rowIndex = 1;
-
-        foreach ($this->data as $row) {
-            $columnIndex = 'A';
-            foreach ($row as $value) {
-                $sheet->setCellValue($columnIndex . $rowIndex, $value);
-                $columnIndex++;
-            }
-            $rowIndex++;
+        // US-19: Si hay datos iterables, procesarlos fila por fila
+        if ($this->iterableData !== null) {
+            return $this->populateFromIterable($sheet);
         }
+
+        // US-18: Usar fromArray() para inserción bulk (> 10x más rápido)
+        if (!empty($this->data)) {
+            $sheet->fromArray($this->data, null, 'A1');
+            return count($this->data);
+        }
+
+        return 0;
     }
 
     /**
-     * Crea el writer apropiado según el tipo.
+     * US-19: Llena la hoja desde un iterable (generador, cursor, etc.).
+     *
+     * Procesa fila por fila para mantener memoria constante con datasets grandes.
+     *
+     * @param \PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $sheet
+     * @return int Número de filas insertadas
+     */
+    private function populateFromIterable($sheet): int
+    {
+        $rowIndex = 1;
+
+        foreach ($this->iterableData as $row) {
+            $values = is_array($row) ? array_values($row) : [$row];
+            $sheet->fromArray([$values], null, "A{$rowIndex}");
+            $rowIndex++;
+        }
+
+        return $rowIndex - 1;
+    }
+
+    /**
+     * US-21: Crea el writer usando la Strategy factory.
      *
      * @param Spreadsheet $spreadsheet
      * @return \PhpOffice\PhpSpreadsheet\Writer\IWriter
@@ -201,27 +251,11 @@ class ExcelExporter extends AbstractExporter
      */
     private function createWriter(Spreadsheet $spreadsheet)
     {
-        return match ($this->writerType) {
-            'xlsx' => new Xlsx($spreadsheet),
-            'xls' => new Xls($spreadsheet),
-            'csv' => new Csv($spreadsheet),
-            default => throw ExportException::streamFailed("Invalid writer type: {$this->writerType}"),
-        };
-    }
+        $strategy = $this->writerFactory->resolve($this->writerType);
+        $writer = $strategy->createWriter($spreadsheet);
+        $strategy->applyOptions($writer, $this->writerOptions);
 
-    /**
-     * Aplica opciones al writer.
-     *
-     * @param mixed $writer
-     * @return void
-     */
-    private function applyWriterOptions($writer): void
-    {
-        foreach ($this->writerOptions as $method => $value) {
-            if (method_exists($writer, $method)) {
-                $writer->{$method}($value);
-            }
-        }
+        return $writer;
     }
 
     /**

@@ -30,7 +30,7 @@ class PathValidator
      */
     public function __construct(
         private readonly array $allowedPdfExtensions = ['pdf'],
-        private readonly array $allowedExcelExtensions = ['xlsx', 'xls', 'csv'],
+        private readonly array $allowedExcelExtensions = ['xlsx', 'xls', 'csv', 'ods'],
         private readonly int $maxPathLength = 255,
     ) {
     }

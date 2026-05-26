@@ -125,6 +125,37 @@ class PdfExcelGenerator
     }
 
     /**
+     * US-19: Establece datos desde un iterable (generadores, cursores, etc.).
+     *
+     * Permite exportar datasets grandes sin cargarlos completos en memoria:
+     * ```php
+     * $generator->dataFromIterable($users->cursor()->map(fn($u) => [$u->id, $u->name]))
+     *           ->saveExcel('users.xlsx');
+     * ```
+     *
+     * @param iterable<int, array<int|string, mixed>> $data
+     * @return self
+     */
+    public function dataFromIterable(iterable $data): self
+    {
+        $this->excelExporter->setDataFromIterable($data);
+        $this->contentType = 'data';
+        return $this;
+    }
+
+    /**
+     * US-20: Habilita o deshabilita el auto-size de columnas en Excel.
+     *
+     * @param bool $autoSize true para auto-ajustar ancho de columnas
+     * @return self
+     */
+    public function autoSize(bool $autoSize = true): self
+    {
+        $this->excelExporter->setAutoSize($autoSize);
+        return $this;
+    }
+
+    /**
      * Establece el formato del documento.
      *
      * @param string $format Formato (A4, letter, legal, etc.)

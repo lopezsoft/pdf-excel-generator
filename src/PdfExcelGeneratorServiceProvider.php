@@ -75,12 +75,21 @@ class PdfExcelGeneratorServiceProvider extends ServiceProvider
             }
         );
 
+        // Registrar WriterFactory como singleton (US-21)
+        $this->app->singleton(
+            \Lopezsoft\PdfExcelGenerator\Writers\WriterFactory::class,
+            function () {
+                return new \Lopezsoft\PdfExcelGenerator\Writers\WriterFactory();
+            }
+        );
+
         $this->app->bind(
             \Lopezsoft\PdfExcelGenerator\Exporters\ExcelExporter::class,
             function ($app) {
                 return new \Lopezsoft\PdfExcelGenerator\Exporters\ExcelExporter(
                     pathValidator: $app->make(PathValidator::class),
                     excelConfig: $app->make(ExcelConfig::class),
+                    writerFactory: $app->make(\Lopezsoft\PdfExcelGenerator\Writers\WriterFactory::class),
                 );
             }
         );
