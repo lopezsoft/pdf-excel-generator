@@ -63,6 +63,28 @@ class PdfExcelGeneratorServiceProvider extends ServiceProvider
             }
         );
 
+        // Registrar Exporters con DI completa (US-14)
+        $this->app->bind(
+            \Lopezsoft\PdfExcelGenerator\Exporters\PdfExporter::class,
+            function ($app) {
+                return new \Lopezsoft\PdfExcelGenerator\Exporters\PdfExporter(
+                    pathValidator: $app->make(PathValidator::class),
+                    pdfConfig: $app->make(PdfConfig::class),
+                    chromePool: $app->make(\Lopezsoft\PdfExcelGenerator\Contracts\ChromePoolInterface::class),
+                );
+            }
+        );
+
+        $this->app->bind(
+            \Lopezsoft\PdfExcelGenerator\Exporters\ExcelExporter::class,
+            function ($app) {
+                return new \Lopezsoft\PdfExcelGenerator\Exporters\ExcelExporter(
+                    pathValidator: $app->make(PathValidator::class),
+                    excelConfig: $app->make(ExcelConfig::class),
+                );
+            }
+        );
+
         // Registrar el generador en el contenedor
         $this->app->singleton('pdf-excel-generator', function ($app) {
             return new PdfExcelGenerator(config('pdf-excel-generator', []));

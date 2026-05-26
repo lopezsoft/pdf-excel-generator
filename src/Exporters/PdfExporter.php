@@ -386,6 +386,14 @@ class PdfExporter extends AbstractExporter
 
     /**
      * {@inheritDoc}
+     */
+    protected function getExportType(): string
+    {
+        return 'pdf';
+    }
+
+    /**
+     * {@inheritDoc}
      *
      * Valida que el archivo tenga extensión PDF permitida.
      */

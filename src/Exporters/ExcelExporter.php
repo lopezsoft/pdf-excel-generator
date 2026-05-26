@@ -9,6 +9,8 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Writer\Xls;
 use PhpOffice\PhpSpreadsheet\Writer\Csv;
 use Lopezsoft\PdfExcelGenerator\Config\ExcelConfig;
+use Lopezsoft\PdfExcelGenerator\Events\ExcelGenerated;
+use Lopezsoft\PdfExcelGenerator\Events\ExportFailed;
 use Lopezsoft\PdfExcelGenerator\Exceptions\ExportException;
 
 /**
@@ -127,6 +129,8 @@ class ExcelExporter extends AbstractExporter
      */
     protected function generate(): string
     {
+        $startTime = hrtime(true);
+
         try {
             $spreadsheet = new Spreadsheet();
             $sheet = $spreadsheet->getActiveSheet();
@@ -158,8 +162,12 @@ class ExcelExporter extends AbstractExporter
                 throw ExportException::streamFailed('Failed to generate Excel content');
             }
 
+            // US-17: Emitir evento de éxito
+            $this->emitExcelGeneratedEvent($startTime, strlen($content));
+
             return $content;
         } catch (\Throwable $e) {
+            $this->emitExcelFailedEvent($e->getMessage());
             throw ExportException::streamFailed($e->getMessage());
         }
     }
@@ -218,11 +226,56 @@ class ExcelExporter extends AbstractExporter
 
     /**
      * {@inheritDoc}
+     */
+    protected function getExportType(): string
+    {
+        return 'excel';
+    }
+
+    /**
+     * {@inheritDoc}
      *
      * Valida que el archivo tenga extensión Excel permitida.
      */
     protected function validateExtension(string $filename): void
     {
         $this->pathValidator->validateExcelExtension($filename);
+    }
+
+    /**
+     * US-17: Emite evento ExcelGenerated con métricas.
+     *
+     * @param int|float $startTime Tiempo de inicio (hrtime)
+     * @param int $sizeBytes Tamaño del archivo en bytes
+     */
+    private function emitExcelGeneratedEvent(int|float $startTime, int $sizeBytes): void
+    {
+        try {
+            $durationMs = (int) ((hrtime(true) - $startTime) / 1_000_000);
+            event(new ExcelGenerated(
+                durationMs: $durationMs,
+                sizeBytes: $sizeBytes,
+                rowCount: count($this->data ?? []),
+            ));
+        } catch (\Throwable) {
+            // No fallar por eventos
+        }
+    }
+
+    /**
+     * US-17: Emite evento ExportFailed para Excel.
+     *
+     * @param string $reason Razón del fallo
+     */
+    private function emitExcelFailedEvent(string $reason): void
+    {
+        try {
+            event(new ExportFailed(
+                exportType: 'excel',
+                reason: $reason,
+            ));
+        } catch (\Throwable) {
+            // No fallar por eventos
+        }
     }
 }

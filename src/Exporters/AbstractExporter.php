@@ -7,6 +7,7 @@ namespace Lopezsoft\PdfExcelGenerator\Exporters;
 use Illuminate\Support\Facades\Storage;
 use Lopezsoft\PdfExcelGenerator\Contracts\ExporterInterface;
 use Lopezsoft\PdfExcelGenerator\Contracts\ExportResultInterface;
+use Lopezsoft\PdfExcelGenerator\Events\ExportStarted;
 use Lopezsoft\PdfExcelGenerator\Exceptions\ExportException;
 use Lopezsoft\PdfExcelGenerator\Exceptions\InvalidPathException;
 use Lopezsoft\PdfExcelGenerator\Exceptions\InvalidPdfException;
@@ -117,6 +118,9 @@ abstract class AbstractExporter implements ExporterInterface
 
         // Crear directorios si no existen
         $this->ensureDirectoryExists($sanitizedFilename);
+
+        // US-17: Emitir evento de inicio de exportación
+        $this->emitExportStarted($sanitizedFilename);
 
         // Generar el contenido
         $content = $this->generate();
@@ -240,6 +244,30 @@ abstract class AbstractExporter implements ExporterInterface
         if (!$storage->exists($directory)) {
             // Crear el directorio con permisos recursivos
             $storage->makeDirectory($directory);
+        }
+    }
+
+    /**
+     * Retorna el tipo de exportación para eventos.
+     *
+     * @return string 'pdf' o 'excel'
+     */
+    abstract protected function getExportType(): string;
+
+    /**
+     * US-17: Emite evento ExportStarted antes de la generación.
+     *
+     * @param string $filename Nombre del archivo destino
+     */
+    private function emitExportStarted(string $filename): void
+    {
+        try {
+            event(new ExportStarted(
+                exportType: $this->getExportType(),
+                filename: $filename,
+            ));
+        } catch (\Throwable) {
+            // No fallar por eventos
         }
     }
 }
