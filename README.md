@@ -1,6 +1,8 @@
 # PDF Excel Generator
 
 [![Latest Version on Packagist](https://img.shields.io/packagist/v/lopezsoft/pdf-excel-generator.svg?style=flat-square)](https://packagist.org/packages/lopezsoft/pdf-excel-generator)
+[![CI](https://github.com/lopezsoft/pdf-excel-generator/actions/workflows/ci.yml/badge.svg)](https://github.com/lopezsoft/pdf-excel-generator/actions/workflows/ci.yml)
+[![PHPStan](https://img.shields.io/badge/PHPStan-level%206-brightgreen.svg?style=flat-square)](https://phpstan.org/)
 [![Total Downloads](https://img.shields.io/packagist/dt/lopezsoft/pdf-excel-generator.svg?style=flat-square)](https://packagist.org/packages/lopezsoft/pdf-excel-generator)
 [![License](https://img.shields.io/packagist/l/lopezsoft/pdf-excel-generator.svg?style=flat-square)](https://packagist.org/packages/lopezsoft/pdf-excel-generator)
 
@@ -9,17 +11,21 @@ Una librería Laravel moderna y robusta para generar PDFs y archivos Excel desde
 ## 🚀 Características
 
 - ✅ **Generación de PDFs** desde HTML o Blade usando Puppeteer/Chrome (vía spatie/browsershot)
-- ✅ **Generación de Excel** (XLSX, XLS, CSV) desde arrays de datos (vía PhpSpreadsheet)
-- ✅ **API Fluida** intuitiva y fácil de usar
+- ✅ **Generación de Excel** (XLSX, XLS, CSV, ODS) desde arrays de datos (vía PhpSpreadsheet)
+- ✅ **API Fluida** intuitiva: `landscape()`, `scale()`, `timeout()`, `autoSize()`, `normalizeHtml()`
+- ✅ **Streaming** de datasets grandes con generadores/cursores (`dataFromIterable()`)
+- ✅ **StreamedResponse** para descargas directas (`streamDownloadPdf()`, `streamDownloadExcel()`)
 - ✅ **Validación robusta** de rutas y templates
-- ✅ **Seguridad** contra directory traversal y path injection
+- ✅ **Seguridad** contra directory traversal, path injection y caracteres de control
 - ✅ **Múltiples discos** de almacenamiento
-- ✅ **URLs descargables** automáticas
-- ✅ **Stream y Download** directo sin guardar en disco
+- ✅ **Chrome Pool** con backoff exponencial para alta concurrencia
+- ✅ **Eventos** de observabilidad: `ExportStarted`, `PdfGenerated`, `ExcelGenerated`, `ExportFailed`
+- ✅ **PSR-3 Logger** inyectable para trazabilidad
+- ✅ **Test doubles** incluidos (`FakePdfExporter`, `FakeExcelExporter`)
+- ✅ **SOLID + Clean Code** — DIP, OCP, SRP, Strategy, Template Method
 - ✅ **Laravel 9.x, 10.x, 11.x** compatible
 - ✅ **PHP 8.1+** con strict types
-- ✅ **SOLID principles** y Clean Code
-- ✅ **Tests completos** incluidos
+- ✅ **CI/CD** con GitHub Actions + PHPStan
 
 ## 📋 Requisitos
 
@@ -594,14 +600,24 @@ ChromePool::getInstance()->restart();
 | `html(string $html)` | Establece contenido HTML |
 | `blade(string $template, array $data)` | Usa template Blade |
 | `data(array $data)` | Establece datos para Excel |
+| `dataFromIterable(iterable $data)` | Datos desde generador/cursor (streaming) |
 | `format(string $format)` | Formato del documento |
 | `disk(string $disk)` | Disco de almacenamiento |
+| `landscape()` | Orientación horizontal |
+| `orientation(string $orientation)` | Orientación (portrait/landscape) |
+| `scale(float $scale)` | Escala del documento |
+| `timeout(int $seconds)` | Timeout de generación |
+| `autoSize(bool $enabled)` | Auto-ajustar ancho de columnas Excel |
+| `normalizeHtml(bool $enabled)` | Normalizar HTML (preserva pre/code) |
 | `savePdf(string $filename)` | Guarda PDF y retorna ExportResult |
 | `saveExcel(string $filename)` | Guarda Excel y retorna ExportResult |
 | `streamPdf()` | Retorna contenido binario PDF |
 | `streamExcel()` | Retorna contenido binario Excel |
+| `streamDownloadPdf(string $name)` | StreamedResponse para descarga PDF |
+| `streamDownloadExcel(string $name)` | StreamedResponse para descarga Excel |
 | `pdfOptions(array $options)` | Opciones adicionales PDF |
 | `sheetTitle(string $title)` | Título de hoja Excel |
+| `excelOptions(array $options)` | Opciones del writer Excel |
 
 ### ExportResult
 
